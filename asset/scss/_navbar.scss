@@ -1,69 +1,60 @@
+@use 'mixins' as *;
+
 #mainbody {
     display: grid;
     grid-template-columns: auto 1fr;
+    min-height: 100vh;
+
     
-    .sectionaff {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        margin-top: 20px;
-    }
 
     .nav_toggle {
         position: relative;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        
+
         .menu-toggle-btn {
             position: fixed;
-            top: 20px;
-            left: 20px;
-            background: #3675ff;
-            color: white;
-            border: none;
-            padding: 10px 15px;
-            cursor: pointer;
-            border-radius: 5px;
-            
-            &:hover {
-                background: #5d25eb;
-            }
+            top: 16px;
+            left: 16px;
+            z-index: 1100;
+            padding: 10px 14px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, .1);
+            border: 1px solid var(--line);
+            color: #fff;
+            box-shadow: none;
+            backdrop-filter: blur(6px);
+            &:hover { background: rgba(255, 255, 255, .18); transform: none; }
         }
-        
+
         .side-bar {
-            transition: transform 0.3s ease-in-out;
-            transform: translateX(-100%);
+            @include transition;
             position: fixed;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
             top: 0;
             left: 0;
-            width: 150px;
-            height: 100vh;
-            background: #5d25eb;
-            box-shadow: 2px 0 5px rgba(0, 0, 0, 0.1);
-            padding-top: 60px;
             z-index: 1000;
-            
-            &.is-open {
-                transform: translateX(0);
-            }
-            
+            width: 220px;
+            height: 100vh;
+            padding: 72px 16px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: linear-gradient(180deg, var(--panel-top), var(--panel-bottom));
+            border-right: 1px solid var(--line);
+            box-shadow: 8px 0 30px rgba(0, 0, 0, .4);
+            transform: translateX(-100%);
+
+            &.is-open { transform: translateX(0); }
+
             .btn {
-                margin: 30px;
-                a {
-                    display: block;
-                    padding: 15px 20px;
-                    text-decoration: none;
-                    color: #eaeaea;
-                    transition: all 0.3s ease;
-                    
-                    &:hover {
-                        color: white;
-                    }
-                }
+                display: block;
+                margin: 0;
+                padding: 12px 16px;
+                text-align: left;
+                background: transparent;
+                color: var(--text);
+                box-shadow: none;
+                border-radius: var(--radius-row);
+                &:hover { background: rgba(255, 255, 255, .1); transform: none; filter: none; }
+                a { display: block; color: inherit; }
             }
         }
     }

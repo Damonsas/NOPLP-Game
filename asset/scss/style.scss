@@ -95,6 +95,22 @@ body {
                 text-align: center;
             }
         }
+        .connexion {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+
+            .form {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 1em;
+                margin: 3em;
+            }
+        }
+
         @keyframes glow {
             0% {
                 text-shadow: 0 0 5px #ff005e, 0 0 10px #ff005e, 0 0 20px #ff005e, 0 0 40px #ff005e, 0 0 80px #ff005e;
@@ -103,7 +119,9 @@ body {
                 text-shadow: 0 0 10px #00d4ff, 0 0 20px #00d4ff, 0 0 40px #00d4ff, 0 0 80px #00d4ff, 0 0 160px #00d4ff;
             }
         }
+
     }
+
     #présentation {
         display: flex;
         flex-direction: column;
@@ -114,9 +132,6 @@ body {
             color: #fff;
             text-shadow: 0 0 5px #ff005e, 0 0 10px #ff005e, 0 0 20px #ff005e, 0 0 40px #ff005e, 0 0 80px #ff005e;
             animation: glow 1.5s infinite alternate;
-            br {
-                text-align: center;
-            }
         }
         @keyframes glow {
             0% {
@@ -128,6 +143,9 @@ body {
         }
     }
 } 
+
+
+
 
 #footer{
     display: flex;

@@ -1,10 +1,14 @@
 package controllers
 
 import (
+	"NOPLP-Game/data"
 	game "NOPLP-Game/routes/pages"
+	"encoding/json"
 	"html/template"
 	"log"
 	"net/http"
+
+	"github.com/gorilla/mux"
 )
 
 func Index(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +48,9 @@ func DuelpageHandler(w http.ResponseWriter, r *http.Request) {
 	} else {
 		data.Message2 = "Visiteur"
 	}
+	s := game.NewSession(data.Message2, data.Message1) // maestro, challenger
+	data.SessionID = s.ID
+
 	tmpl := template.Must(template.ParseFiles("routes/pages/duel.html"))
 	tmpl.Execute(w, data)
 }
@@ -51,16 +58,67 @@ func DuelpageHandler(w http.ResponseWriter, r *http.Request) {
 func SoloHandler(w http.ResponseWriter, r *http.Request) {
 	log.Printf("%s %s", r.Method, r.URL.Path)
 	http.ServeFile(w, r, "routes/pages/solo.html")
+}
 
-	data := game.ChallengernameData{}
-	cname := r.FormValue("cname")
-	data.Cname = cname
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
 
-	if cname != "" {
-		data.Message1 = data.Cname
-
-	} else {
-		data.Message1 = "Challenger"
+func StateHandler(w http.ResponseWriter, r *http.Request) {
+	s := game.GetSession(mux.Vars(r)["id"])
+	if s == nil {
+		http.Error(w, "session introuvable", http.StatusNotFound)
+		return
 	}
+	writeJSON(w, s)
+}
 
+func ChooseHandler(w http.ResponseWriter, r *http.Request) {
+	s := game.GetSession(mux.Vars(r)["id"])
+	if s == nil {
+		http.Error(w, "session introuvable", http.StatusNotFound)
+		return
+	}
+	var req struct {
+		Level int `json:"level"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "requête invalide", http.StatusBadRequest)
+		return
+	}
+	if err := s.ChooseLevel(req.Level); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, s)
+}
+
+func AnswerHandler(w http.ResponseWriter, r *http.Request) {
+	s := game.GetSession(mux.Vars(r)["id"])
+	if s == nil {
+		http.Error(w, "session introuvable", http.StatusNotFound)
+		return
+	}
+	var req struct {
+		Correct bool `json:"correct"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "requête invalide", http.StatusBadRequest)
+		return
+	}
+	finished, err := s.Answer(req.Correct)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if finished {
+		id, err := data.SaveDuel(r.Context(), s)
+		if err != nil {
+			log.Println("Erreur sauvegarde duel:", err)
+		} else {
+			s.SetSaved(id)
+		}
+	}
+	writeJSON(w, s)
 }

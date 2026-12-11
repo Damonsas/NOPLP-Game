@@ -1,9 +1,11 @@
 package main
 
 import (
+	"NOPLP-Game/data"
 	myhandlers "NOPLP-Game/handlers"
 	"NOPLP-Game/routes"
 	game "NOPLP-Game/routes/pages"
+	"context"
 	"fmt"
 
 	"log"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
+	"github.com/joho/godotenv"
 )
 
 type core struct {
@@ -33,6 +36,15 @@ func (c *core) init() {
 }
 
 func main() {
+
+	godotenv.Load()
+
+	if err := data.Init(context.Background()); err != nil {
+		log.Println("ATTENTION: BDD indisponible, les duels ne seront pas sauvegardés:", err)
+	} else {
+		defer data.Pool.Close()
+	}
+
 	if err := game.UpdateIndex(); err != nil {
 		fmt.Println("Erreur initiale index.json:", err)
 	}

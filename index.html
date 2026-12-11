@@ -17,9 +17,9 @@
     <section id="index">
         <h1>Bienvenue dans NOPLP <br> le jeu !</h1>
         
-        <section id="Connexion">
+        <section class="connexion">
             <h2>Connecte-toi</h2>
-            <form action="/welcome" method="get" >
+            <form action="/welcome" method="get" class="form">
                 <input type="text" name="name" placeholder="Votre nom">
                 <button type="submit" class="Connexion">Connexion</button>
             </form>
@@ -27,15 +27,9 @@
     </section>
     <footer id="footer">
         <p>Développé par amour et passion <i class="fa-solid fa-headphones"></i> </p>
+        <p>© 2024 Noplp-jeu. Tous droits réservés.</p>
         <a href="https://github.com/Damonsas" class="social-link" target="_blank">
         <img src="./asset/ressource/img/github-mark-white.png" alt="" style="width: 35px; height: 35px;">
     </footer>
-    <!-- <script>
-        if ('service-worker' in navigator) {
-        navigator.serviceWorker.register('/service-worker.js')
-            .then(() => console.log("Service Worker enregistré"))
-            .catch(err => console.error("Erreur SW:", err));
-        }
-</script> -->
 </body>
 </html>

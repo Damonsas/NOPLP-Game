@@ -14,6 +14,10 @@ func Init(r *mux.Router) {
 	r.HandleFunc("/duel", controllers.DuelpageHandler).Methods("GET", "POST")
 	r.HandleFunc("/solo", controllers.SoloHandler).Methods("GET")
 
+	r.HandleFunc("/api/duel/{id}/state", controllers.StateHandler).Methods("GET")
+	r.HandleFunc("/api/duel/{id}/choose", controllers.ChooseHandler).Methods("POST")
+	r.HandleFunc("/api/duel/{id}/answer", controllers.AnswerHandler).Methods("POST")
+
 	game.SetupDuelRoutes(r)
 
 	game.SetupSoloRoutes(r)

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -139,7 +140,7 @@ func handleGameSessionAction(w http.ResponseWriter, r *http.Request, id int) boo
 	action := r.FormValue("action")
 	switch action {
 	case "start_session":
-		http.Redirect(w, r, fmt.Sprintf("/duel-game?duelId=%d", id), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/duel-game?id=%d", id), http.StatusSeeOther)
 		return true
 	case "export":
 		http.Redirect(w, r, fmt.Sprintf("/api/export-duel-server/%d", id), http.StatusSeeOther)
@@ -165,22 +166,41 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 
 	sameSongLyricsExists := lyricsFileExists(selectedDuel.SameSong.LyricsFile)
 
+	if r.Method == http.MethodGet {
+		if handleGameSessionAction(w, r, id) {
+			return
+		}
+	}
+
+	// Session de tours : on la récupère via ?session=..., sinon on la crée
+	sess := GetSession(r.URL.Query().Get("session"))
+	if sess == nil {
+		maestro := r.URL.Query().Get("name")
+		challenger := r.URL.Query().Get("cname")
+		if maestro == "" {
+			maestro = "Visiteur"
+		}
+		if challenger == "" {
+			challenger = "Challenger"
+		}
+		sess = NewSession(maestro, challenger)
+		sess.DuelID = id
+		http.Redirect(w, r, fmt.Sprintf("/duel-game?id=%d&session=%s&name=%s&cname=%s",
+			id, sess.ID, url.QueryEscape(maestro), url.QueryEscape(challenger)), http.StatusSeeOther)
+	}
+
 	templateData := struct {
 		Duel                 *Duel
 		LevelsOrder          []string
 		LyricsExists         map[string]map[int]bool
 		SameSongLyricsExists bool
+		SessionID            string
 	}{
 		Duel:                 selectedDuel,
 		LevelsOrder:          []string{"50", "40", "30", "20", "10"},
 		LyricsExists:         buildLyricsExistsMap(selectedDuel),
 		SameSongLyricsExists: sameSongLyricsExists,
-	}
-
-	if r.Method == http.MethodGet {
-		if handleGameSessionAction(w, r, id) {
-			return
-		}
+		SessionID:            sess.ID,
 	}
 
 	// Définir les fonctions helper pour le template
@@ -209,6 +229,7 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 			<link rel="stylesheet" href="/asset/scss/style.css">
 
     		<script src="https://kit.fontawesome.com/8b05597a3d.js" crossorigin="anonymous"></script>
+			<script>window.SESSION_ID = "{{.SessionID}}";</script>
 
 			<script defer src="/asset/js/script.js"></script>
     		<script defer type="module" src="/asset/js/gameform.js"></script>
@@ -218,7 +239,7 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 
 		</head>
 		<body>
-		<div id="mainbody">
+		<main id="mainbody">
 			<nav class="nav_toggle">
 			<button type="button" class="menu-toggle-btn" id="menutogglebtn">
 				<i class="fa-solid fa-bars"></i>
@@ -230,125 +251,148 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 			</div>
 			</nav>
 			<div class="duelContainer">
-			<div class="duel-header">
-				<h1>{{.Duel.Name}}</h1>
-			</div>
+				<section class="duel-header">
+					<h1>{{.Duel.Name}}</h1>
+				</section>
 
-			<section class="duel-form">
-				<div class="same-song-section">
-					<button type="button" class="same-song-button" onclick="toggleElement('same-song-details')" >
-						🎵C'est La Même Chanson
-					</button>
-					<div id="same-song-details" class="hidden-element song-card" style="display: none;">
-						<div class="song-info" style="color: black;" >
-							<div class="song-titre">{{.Duel.SameSong.Titre}}</div>
-							<div class="song-artiste">par {{.Duel.SameSong.Artiste}}</div>
-						</div>
-						<div class="lyrics-status">
-							{{if .SameSongLyricsExists}}
-							<span class="lyrics-available">✓ Paroles disponibles</span>
-							{{else}}
-							<span class="lyrics-missing">✗ Paroles non disponibles</span>
-							{{end}}
-						</div>
-						<div class="song-actions">
-							<button type="button" class="btn-select" onclick="displaySongSelection('selection-same-song')">
-								Sélectionner
-							</button>
-						</div>
-						<section class="songSelect duel-container" id="selection-same-song" style="display: none;">
-							<div id="music-player-same-song" class="music-player">
-								<h4 id="song-titre-same-song">{{.Duel.SameSong.Titre}} - {{.Duel.SameSong.Artiste}}</h4>
-								<div class="audio-controls">
-									<audio id="audio-player-same-song" controls style="width: 100%;">
-										Votre navigateur ne supporte pas l'élément audio.
-									</audio>
-								</div>
-							</div>
-
-							<div id="lyrics-container-same-song" class="lyrics-container">
-								<h4>Paroles</h4>
-								<div id="lyrics-text-same-song" class="lyrics-text"></div>
-							</div>
-
-							<div class="actions" id="action-buttons-same-song">
-								<button class="startLyricsBtn start-lyrics-button" 
-										onclick="initLyrics('{{.Duel.SameSong.LyricsFile}}', 'same-song', 'lyrics-text-same-song')">
-									Démarrer
-								</button>
-								<a class="startLyricsBtn btn btn-secondary" href="/duel">Retour aux duels</a>
-							</div>
-						</section>
+				<section id="turn-banner">
+					<div id="turn-scores"></div>
+					<div id="turn-text">Chargement...</div>
+					<div id="turn-levels">
+						<button type="button" data-level="50">50</button>
+						<button type="button" data-level="40">40</button>
+						<button type="button" data-level="30">30</button>
+						<button type="button" data-level="20">20</button>
+						<button type="button" data-level="10">10</button>
 					</div>
-				</div>
+					<div id="turn-answer" style="display:none;">
+						<button type="button" onclick="nolpAnswer(true)">✓ Juste</button>
+						<button type="button" onclick="nolpAnswer(false)">✗ Faux</button>
+					</div>
+				</section>
 
-				<div class="points-grid">
-					{{range $levelIndex, $level := .LevelsOrder}}
-					{{$pointLevel := index $.Duel.Points $level}}
-					<div class="level-wrapper"> 
-					<button class="point-button fade-in-left-normal" onclick="toggleLevelSongs('level-{{$level}}')">
-						<div>{{$level}} Points</div>
-						<div style="font-size: 14px; margin-top: 5px;">{{$pointLevel.Theme}}</div>
-					</button>
-
-					<div id="level-{{$level}}" class="songs-for-level">
-						<div class="level-section">
-							<div class="level-header">
-								<h3>{{$level}} Points - {{$pointLevel.Theme}}</h3>
+				<section class="duel-form">
+					<div class="same-song-section">
+						<button type="button" class="same-song-button" onclick="toggleElement('same-song-details')" >
+							🎵C'est La Même Chanson
+						</button>
+						<div id="same-song-details" class="hidden-element song-card" style="display: none;">
+							<div class="song-info" style="color: white;" >
+								<div class="song-titre">{{.Duel.SameSong.Titre}}</div>
+								<div class="song-artiste">par {{.Duel.SameSong.Artiste}}</div>
 							</div>
-							<div class="level-songs-container">
-								{{range $songIndex, $song := $pointLevel.Songs}}
-								<div class="song-card" onclick="previewSong('{{$song.Titre}}', '{{$song.Artiste}}')">
-									<div class="song-info">
-										<div class="song-titre" style="color: black">{{$song.Titre}}</div>
-										<div class="song-artiste" style="color: black">par {{$song.Artiste}}</div>
-									</div>
-									<div class="lyrics-status">
-										{{if index (index $.LyricsExists $level) $songIndex}}
-										<span class="lyrics-available">✓ Paroles disponibles</span>
-										{{else}}
-										<span class="lyrics-missing">✗ Paroles non disponibles</span>
-										{{end}}
-									</div>
-									<div class="song-actions">
-										<button type="button" class="btn-preview" onclick="event.stopPropagation(); previewSong('{{$song.Titre}}', '{{$song.Artiste}}')">
-											🎵 Aperçu
-										</button>
-										<button type="button" class="btn-select" onclick="event.stopPropagation(); displaySongSelection('selection-{{$level}}-{{$songIndex}}')">
-    										Sélectionner
-										</button>
-										<section class="songSelect duel-container" id="selection-{{$level}}-{{$songIndex}}" style="display: none;">
-											<div id="music-player-{{$level}}-{{$songIndex}}" class="music-player">
-												<h4 id="song-titre-{{$level}}-{{$songIndex}}">{{$song.Titre}} - {{$song.Artiste}}</h4>
-												<div class="audio-controls">
-													<audio id="audio-player-{{$level}}-{{$songIndex}}" controls style="width: 100%;">
-														Votre navigateur ne supporte pas l'élément audio.
-													</audio>
-												</div>
-											</div>
-
-											<div id="lyrics-container-{{$level}}-{{$songIndex}}" class="lyrics-container">
-												<h4>Paroles</h4>
-												<div id="lyrics-text-{{$level}}-{{$songIndex}}" class="lyrics-text"></div>
-											</div>
-
-											<div class="actions" id="action-buttons-{{$level}}-{{$songIndex}}">
-												<!-- On passe '{{$level}}-{{$songIndex}}' en second paramètre pour correspondre à l'ID audio -->
-												<button class="startLyricsBtn start-lyrics-button" onclick="initLyrics('{{$song.LyricsFile}}', '{{$level}}-{{$songIndex}}', 'lyrics-text-{{$level}}-{{$songIndex}}')">Démarrer</button>
-												<a class="startLyricsBtn btn btn-secondary" href="/duel">Retour aux duels</a>
-											</div>
-										</section>
-									</div>
-								</div>
+							<div class="lyrics-status">
+								{{if .SameSongLyricsExists}}
+								<span class="lyrics-available">✓ Paroles disponibles</span>
+								{{else}}
+								<span class="lyrics-missing">✗ Paroles non disponibles</span>
 								{{end}}
 							</div>
+							<div class="song-actions">
+								<button type="button" class="btn-select" onclick="displaySongSelection('selection-same-song')">
+									Sélectionner
+								</button>
+							</div>
+							<section class="songSelect duel-container" id="selection-same-song" style="display: none;">
+								<div id="music-player-same-song" class="music-player">
+									<h4 id="song-titre-same-song">{{.Duel.SameSong.Titre}} - {{.Duel.SameSong.Artiste}}</h4>
+									<div class="audio-controls">
+										<audio id="audio-player-same-song" controls style="width: 100%;">
+											Votre navigateur ne supporte pas l'élément audio.
+										</audio>
+									</div>
+								</div>
+
+								<div id="lyrics-container-same-song" class="lyrics-container">
+									<h4>Paroles</h4>
+									<div id="lyrics-text-same-song" class="lyrics-text"></div>
+								</div>
+
+								<div class="actions" id="action-buttons-same-song">
+									<button class="startLyricsBtn start-lyrics-button" 
+											onclick="initLyrics('{{.Duel.SameSong.LyricsFile}}', 'same-song', 'lyrics-text-same-song')">
+										Démarrer
+									</button>
+									<a class="startLyricsBtn btn btn-secondary" href="/duel">Retour aux duels</a>
+								</div>
+							</section>
 						</div>
 					</div>
+
+					<div class="points-grid">
+						{{range $levelIndex, $level := .LevelsOrder}}
+						{{$pointLevel := index $.Duel.Points $level}}
+						<div class="level-wrapper"> 
+						<button class="point-button fade-in-left-normal" onclick="toggleLevelSongs('level-{{$level}}')">
+							<div>{{$level}} Points</div>
+							<div style="font-size: 14px; margin-top: 5px;">{{$pointLevel.Theme}}</div>
+						</button>
+
+						<div id="level-{{$level}}" class="songs-for-level">
+							<div class="level-section">
+								<div class="level-header">
+									<h3>{{$level}} Points - {{$pointLevel.Theme}}</h3>
+								</div>
+								<div class="level-songs-container">
+									{{range $songIndex, $song := $pointLevel.Songs}}
+									<div class="song-card" onclick="previewSong('{{$song.Titre}}', '{{$song.Artiste}}')">
+										<div class="song-info">
+											<div class="song-titre" style="color: white">{{$song.Titre}}</div>
+											<div class="song-artiste" style="color: white">par {{$song.Artiste}}</div>
+										</div>
+										<div class="lyrics-status">
+											{{if index (index $.LyricsExists $level) $songIndex}}
+											<span class="lyrics-available">✓ Paroles disponibles</span>
+											{{else}}
+											<span class="lyrics-missing">✗ Paroles non disponibles</span>
+											{{end}}
+										</div>
+										<div class="song-actions">
+											<button type="button" class="btn-preview" onclick="event.stopPropagation(); previewSong('{{$song.Titre}}', '{{$song.Artiste}}')">
+												🎵 Aperçu
+											</button>
+											<button type="button" class="btn-select" onclick="event.stopPropagation(); displaySongSelection('selection-{{$level}}-{{$songIndex}}')">
+												Sélectionner
+											</button>
+											<section class="songSelect duel-container" id="selection-{{$level}}-{{$songIndex}}" style="display: none;">
+												<div id="music-player-{{$level}}-{{$songIndex}}" class="music-player">
+													<h4 id="song-titre-{{$level}}-{{$songIndex}}">{{$song.Titre}} - {{$song.Artiste}}</h4>
+													<div class="audio-controls">
+														<audio id="audio-player-{{$level}}-{{$songIndex}}" controls style="width: 100%;">
+															Votre navigateur ne supporte pas l'élément audio.
+														</audio>
+													</div>
+												</div>
+
+												<div id="lyrics-container-{{$level}}-{{$songIndex}}" class="lyrics-container">
+													<h4>Paroles</h4>
+													<div id="lyrics-text-{{$level}}-{{$songIndex}}" class="lyrics-text"></div>
+												</div>
+
+												<div class="actions" id="action-buttons-{{$level}}-{{$songIndex}}">
+													<!-- On passe '{{$level}}-{{$songIndex}}' en second paramètre pour correspondre à l'ID audio -->
+													<button class="startLyricsBtn start-lyrics-button" onclick="initLyrics('{{$song.LyricsFile}}', '{{$level}}-{{$songIndex}}', 'lyrics-text-{{$level}}-{{$songIndex}}')">Démarrer</button>
+													<a class="startLyricsBtn btn btn-secondary" href="/duel">Retour aux duels</a>
+												</div>
+											</section>
+										</div>
+									</div>
+									{{end}}
+								</div>
+							</div>
+						</div>
+						</div>
+						{{end}}
 					</div>
-					{{end}}
-				</div>
-			</section>
-		</div>
+				</section>
+			</div>
+		</main>
+		<footer id="footer">
+			<p>Développé par amour et passion <i class="fa-solid fa-headphones"></i> </p>
+			<p>© 2024 Noplp-jeu. Tous droits réservés.</p>
+			<a href="https://github.com/Damonsas" class="social-link" target="_blank">
+			<img src="./asset/ressource/img/github-mark-white.png" alt="" style="width: 35px; height: 35px;">
+		</footer>
 		</body>
 		</html>`
 
@@ -415,42 +459,42 @@ func SelectSongForLevel(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(response)
 }
 
-func UpdateGameScore(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	sessionID := vars["id"]
+// func UpdateGameScore(w http.ResponseWriter, r *http.Request) {
+// 	vars := mux.Vars(r)
+// 	sessionID := vars["id"]
 
-	session, exists := gameSessions[sessionID]
-	if !exists {
-		http.Error(w, "Session non trouvée", http.StatusNotFound)
-		return
-	}
+// 	session, exists := gameSessions[sessionID]
+// 	if !exists {
+// 		http.Error(w, "Session non trouvée", http.StatusNotFound)
+// 		return
+// 	}
 
-	var request struct {
-		Maestro    int `json:"Maestro"`
-		Challenger int `json:"Challenger"`
-		Points     int `json:"points"`
-	}
+// 	var request struct {
+// 		Maestro    int `json:"Maestro"`
+// 		Challenger int `json:"Challenger"`
+// 		Points     int `json:"points"`
+// 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, "Erreur lors du décodage JSON", http.StatusBadRequest)
-		return
-	}
+// 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+// 		http.Error(w, "Erreur lors du décodage JSON", http.StatusBadRequest)
+// 		return
+// 	}
 
-	if request.Maestro < 0 || request.Challenger < 0 || request.Points <= 0 {
-		http.Error(w, "Scores ou points invalides", http.StatusBadRequest)
-		return
-	}
-	session.Joueur1Score += request.Maestro
-	session.Joueur2Score += request.Challenger
-	session.Status = "score_updated"
+// 	if request.Maestro < 0 || request.Challenger < 0 || request.Points <= 0 {
+// 		http.Error(w, "Scores ou points invalides", http.StatusBadRequest)
+// 		return
+// 	}
+// 	session.Joueur1Score += request.Maestro
+// 	session.Joueur2Score += request.Challenger
+// 	session.Status = "score_updated"
 
-	w.Header().Set("Content-Type", "application/json")
-	response := map[string]interface{}{
-		"sessionID": sessionID,
-		"session":   session,
-	}
-	json.NewEncoder(w).Encode(response)
-}
+// 	w.Header().Set(contentType, jsonType)
+// 	response := map[string]interface{}{
+// 		"sessionID": sessionID,
+// 		"session":   session,
+// 	}
+// 	json.NewEncoder(w).Encode(response)
+// }
 
 // session de musique
 
@@ -516,7 +560,7 @@ func HandleStartSong(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(contentType, jsonType)
 	response := map[string]interface{}{
 		"sessionID": sessionID,
 		"session":   session,
@@ -535,7 +579,7 @@ func GetLyricsJSON(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(contentType, jsonType)
 	w.Write(content)
 }
 func GetLyricsFileHandler(w http.ResponseWriter, r *http.Request) {
@@ -550,7 +594,7 @@ func GetLyricsFileHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(contentType, jsonType)
 	w.Write(content)
 }
 

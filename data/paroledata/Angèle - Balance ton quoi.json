@@ -3,64 +3,64 @@
     "artiste" : "Angèle",
     "parole" : {
         "couplet1" : [
-            "Ils parlent tous comme des animaux De toutes les chattes ça parle mal",
-            "J'sais pas c'qui t'faut",
-            "Mais je suis plus qu'un animal",
-            "J'ai vu qu'le rap est à la mode",
-            "Et qu'il marche mieux quand il est sale",
-            "Bah faudrait p't-être casser les codes",
-            "Une fille qui l'ouvre ça serait normal"
+            {"time": "00:00.64", "text": "Ils parlent tous comme des animaux"},
+            {"time": "00:02.87", "text": "De toutes les chattes ça parle mal"},
+            {"time": "00:05.09", "text": "J'sais pas c'qui t'faut"},
+            {"time": "00:07.21", "text": "Mais je suis plus qu'un animal"},
+            {"time": "00:09.69", "text": "J'ai vu qu'le rap est à la mode"},
+            {"time": "00:11.92", "text": "Et qu'il marche mieux quand il est sale"},
+            {"time": "00:14.25", "text": "Bah faudrait p't-être casser les codes"},
+            {"time": "00:16.42", "text": "Une fille qui l'ouvre ça serait normal"}
         ],
         "refrain" : [
-            "Balance ton quoi",
-            "Même si tu parles mal des filles je sais qu'au fond t'as compris",
-            "Balance ton quoi",
-            "Un jour peut-être ça changera",
-            "Balance ton quoi",
-            "Donc laisse-moi te chanter",
-            "D'aller te faire en... humhumhumhum",
-            "Ouais j'passerai pas à la radio",
-            "Parce que mes mots sont pas très beaux"
+            {"time": "00:19.71", "text": "Balance ton quoi"},
+            {"time": "00:23.60", "text": "Même si tu parles mal des filles je sais qu'au fond t'as compris"},
+            {"time": "00:25.69", "text": "Balance ton quoi"},
+            {"time": "00:27.78", "text": "Un jour peut-être ça changera"},
+            {"time": "00:31.78", "text": "Balance ton quoi"},
+            {"time": "00:35.43", "text": "Donc laisse-moi te chanter"},
+            {"time": "00:39.17", "text": "D'aller te faire en... humhumhumhum"},
+            {"time": "00:43.42", "text": "Ouais j'passerai pas à la radio"},
+            {"time": "00:47.42", "text": "Parce que mes mots sont pas très beaux"}
         ],
         "couplet2" : [ 
-            "Les gens me disent à demi-mot",
-            "Pour une fille belle t'es pas si bête",
-            "Pour une fille drôle t'es pas si laide",
-            "Tes parents et ton frère ça aide",
-            "Oh, tu parles de moi",
-            "C'est quoi ton problème ?",
-            "J'ai écrit rien qu'pour toi",
-            "Le plus beau des poèmes"
+            {"time": "00:51.54", "text": "Les gens me disent à demi-mot"},
+            {"time": "00:53.57", "text": "Pour une fille belle t'es pas si bête"},
+            {"time": "00:55.81", "text": "Pour une fille drôle t'es pas si laide"},
+            {"time": "00:57.93", "text": "Tes parents et ton frère ça aide"},
+            {"time": "01:00.06", "text": "Oh, tu parles de moi"},
+            {"time": "01:02.67", "text": "C'est quoi ton problème ?"},
+            {"time": "01:04.26", "text": "J'ai écrit rien qu'pour toi"},
+            {"time": "01:08.51", "text": "Le plus beau des poèmes"}
         ],
         "refrain2" : [
-            "Laisse-moi te chanter",
-            "D'aller te faire en... humhumhumhum",
-            "Ouais j's'rai polie pour la télé",
-            "Mais va te faire en... humhumhumhum",
-            "Balance ton quoi",
-            "Balance ton quoi",
-            "Balance ton quoi"
+            {"time": "01:12.25", "text": "Laisse-moi te chanter"},
+            {"time": "01:16.52", "text": "D'aller te faire en... humhumhumhum"},
+            {"time": "01:20.51", "text": "Ouais j's'rai polie pour la télé"},
+            {"time": "01:25.73", "text": "Mais va te faire en... humhumhumhum"},
+            {"time": "01:27.62", "text": "Balance ton quoi"},
+            {"time": "01:34.06", "text": "Balance ton quoi"},
+            {"time": "01:42.57", "text": "Balance ton quoi"}
         ],
         "couplet3" : [
-            "Un jour peut-être ça changera",
-            "Y'a plus d'respect dans la rue",
-            "Tu sais très bien quand t'abuses",
-            "Balance ton quoi",
-            "Balance ton quoi",
-            "Balance ton quoi"
+            {"time": "01:43.70", "text": "Un jour peut-être ça changera"},
+            {"time": "01:46.29", "text": "Y'a plus d'respect dans la rue"},
+            {"time": "01:48.40", "text": "Tu sais très bien quand t'abuses"},
+            {"time": "01:50.63", "text": "Balance ton quoi"},
+            {"time": "01:54.59", "text": "Balance ton quoi"}
         ],
         "refrain3" : [
-            "Laisse-moi te chanter",
-            "D'aller te faire en... humhumhumhum",
-            "Ouais j'passerai pas à la radio",
-            "Parce que mes mots sont pas très beaux",
-            "Laisse-moi te chanter",
-            "D'aller te faire en... humhumhumhum",
-            "Ouais j's'rai polie pour la télé",
-            "Mais va te faire en... humhumhumhum",
-            "Balance ton quoi",
-            "Balance ton quoi",
-            "Balance ton quoi"
+            {"time": "01:58.53", "text": "Laisse-moi te chanter"},
+            {"time": "02:01.92", "text": "D'aller te faire en... humhumhumhum"},
+            {"time": "02:06.10", "text": "Ouais j'passerai pas à la radio"},
+            {"time": "02:10.19", "text": "Parce que mes mots sont pas très beaux"},
+            {"time": "02:15.19", "text": "Laisse-moi te chanter"},
+            {"time": "02:18.40", "text": "D'aller te faire en... humhumhumhum"},
+            {"time": "02:22.55", "text": "Ouais j's'rai polie pour la télé"},
+            {"time": "02:26.71", "text": "Mais va te faire en... humhumhumhum"},
+            {"time": "02:31.94", "text": "Balance ton quoi"},
+            {"time": "02:40.20", "text": "Balance ton quoi"},
+            {"time": "02:48.70", "text": "Balance ton quoi"}
         ]
     }
 }

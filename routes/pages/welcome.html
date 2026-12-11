@@ -6,19 +6,44 @@
     <link rel="apple-touch-icon" sizes="180x180" href="../asset/ressource/img/favicon/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="../asset/ressource/img/favicon/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="../asset/ressource/img/favicon/favicon-16x16.png">
-    <link rel="stylesheet" href="asset/scss/style.css">
-    <script src="asset/js/script.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+    <link rel="stylesheet" href="/asset/scss/style.css">
+    <script src="/asset/js/script.js"></script>
     <title>Bienvenue dans NOPLP</title>
 </head>
 <body>
-    <section id="présentation">
-        <h1>Bienvenue dans NOPLP <br> le jeu !</h1>
-        <h2>Bienvenue Maestro {{.}} !</h2>
-    </section>
-    <ol>
-        <li class="btn"><a href="../">Accueil</a></li>
-        <li class="btn"><a href="/solo?name={{.}}">Mode solo</a></li>
-        <li class="btn"><a href="/duel?name={{.}}">Mode Duel</a></li>
-    </ol>
+    <main class="welcome">
+        <section id="présentation">
+            <h1>Bienvenue dans NOPLP</h1>
+            <h2>Bienvenue Maestro {{.}} !</h2>
+        </section>
+
+        <div class="panel">
+            <div class="mode-grid">
+                <article class="mode-card mode-card--solo">
+                    <h2>Mode Solo</h2>
+                    <p>Chantez seul et tentez de devenir Maestro !</p>
+                    <a class="btn" href="/solo?name={{.}}">Jouer</a>
+                </article>
+                <article class="mode-card mode-card--duel">
+                    <h2>Mode Duel</h2>
+                    <p>Affrontez un autre joueur sur les mêmes chansons !</p>
+                    <a class="btn" href="/duel?name={{.}}">Jouer</a>
+                </article>
+            </div>
+            <a class="link-row" href="/tableauscore">
+                <span><strong>Tableau des scores</strong><small>Découvrez le classement des Maestros</small></span>
+                <span aria-hidden="true">›</span>
+            </a>
+        </div>
+    </main>
+    <footer id="footer">
+        <p>Développé par amour et passion <i class="fa-solid fa-headphones"></i> </p>
+        <p>© 2024 Noplp-jeu. Tous droits réservés.</p>
+        <a href="https://github.com/Damonsas" class="social-link" target="_blank">
+        <img src="./asset/ressource/img/github-mark-white.png" alt="" style="width: 35px; height: 35px;">
+    </footer>
 </body>
 </html>

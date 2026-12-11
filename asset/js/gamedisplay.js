@@ -66,7 +66,6 @@ function buildMaskedLine(line, count) {
         parts.push({ text: tokens.slice(last + 1).join(''), blank: false });
     return { parts, answer: tokens.slice(first, last + 1).join('') };
 }
-/** Choisit une ligne qui contient assez de mots (évite de masquer "Alors" avec 8 mots à cacher). */
 function pickLineToMask(lines, wanted) {
     const counts = lines.map(l => (l.text.match(/[a-zA-ZÀ-ÿ]\S*/g) || []).length);
     const ok = counts.flatMap((c, i) => (c >= wanted ? [i] : []));
@@ -79,7 +78,7 @@ let currentRound = null; // destroy() du round en cours
 function renderLine(rl) {
     const p = rl.el;
     if (rl.kind === 'locked') {
-        p.textContent = '🔒 [Paroles masquées]';
+        p.textContent = 'Paroles masquées';
         p.classList.add('same-song-hidden-line');
     }
     else if (rl.kind === 'masked' && rl.masked) {
@@ -104,37 +103,22 @@ function renderLine(rl) {
     }
 }
 function startSync(opts) {
-    var _a;
     const { audio, lines, box, mode, points } = opts;
     const cutIndex = lines.findIndex(l => l.kind === 'masked');
     let cutDone = cutIndex < 0;
     let activeIndex = -2;
     let raf = 0;
     let panel = null;
-    const textEl = (_a = box.querySelector('.lyrics-text')) !== null && _a !== void 0 ? _a : box;
-    // Le bloc de paroles glisse verticalement pour garder la ligne active au centre.
-    // Seules la précédente, l'active et la suivante sont visibles (les autres : opacité 0).
+    // Une seule ligne est visible à la fois : celle qui est en cours (.is-active).
+    // Le masquage des autres lignes est géré en CSS (voir _game.scss).
     const applyStates = (active) => {
-        var _a;
         lines.forEach((l, i) => {
             l.el.classList.toggle('is-active', i === active);
             l.el.classList.toggle('is-past', i < active);
             l.el.classList.toggle('is-upcoming', i > active);
-            l.el.classList.toggle('is-far', i < active - 1 || i > active + 1);
         });
-        const target = (_a = lines[Math.max(active, 0)]) === null || _a === void 0 ? void 0 : _a.el;
-        if (target) {
-            const y = box.clientHeight / 2 - (target.offsetTop + target.offsetHeight / 2);
-            textEl.style.transform = `translateY(${y}px)`;
-        }
     };
-    const onResize = () => { if (activeIndex > -2)
-        applyStates(activeIndex); };
-    window.addEventListener('resize', onResize);
-    box.classList.remove('is-finished');
-    activeIndex = -1;
-    applyStates(-1); // avant le 1er timecode : la 1re ligne est centrée (elle est "la suivante")
-    const tick = () => {
+    const currentLineIndex = () => {
         const t = audio.currentTime;
         let active = -1;
         for (let i = 0; i < lines.length; i++) {
@@ -143,6 +127,14 @@ function startSync(opts) {
             else
                 break;
         }
+        return active;
+    };
+    box.classList.remove('is-finished');
+    activeIndex = -1;
+    applyStates(-1); // avant le 1er timecode : aucune ligne affichée
+    const tick = () => {
+        const t = audio.currentTime;
+        const active = currentLineIndex();
         if (active !== activeIndex) {
             activeIndex = active;
             applyStates(active);
@@ -157,6 +149,14 @@ function startSync(opts) {
     };
     const onPlay = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
     const onPause = () => cancelAnimationFrame(raf);
+    const onSeeked = () => {
+        // met l'affichage à jour même quand l'audio est en pause
+        const active = currentLineIndex();
+        if (active !== activeIndex) {
+            activeIndex = active;
+            applyStates(active);
+        }
+    };
     const onSeeking = () => {
         // anti-triche : impossible de sauter au-delà du point de coupure
         if (!cutDone && audio.currentTime > lines[cutIndex].start) {
@@ -167,9 +167,8 @@ function startSync(opts) {
         cancelAnimationFrame(raf);
         // fin du morceau : on ré-affiche toute la chanson, défilable
         box.classList.add('is-finished');
-        textEl.style.transform = '';
         lines.forEach(l => {
-            l.el.classList.remove('is-upcoming', 'is-active', 'is-far');
+            l.el.classList.remove('is-upcoming', 'is-active');
             l.el.classList.add('is-past');
             if (l.kind === 'locked') {
                 l.el.textContent = l.text;
@@ -181,6 +180,7 @@ function startSync(opts) {
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
     audio.addEventListener('seeking', onSeeking);
+    audio.addEventListener('seeked', onSeeked);
     audio.addEventListener('ended', onEnded);
     // --- Phase "réponse" : écrire ou chanter -------------------------------
     function openAnswerPanel() {
@@ -212,7 +212,7 @@ function startSync(opts) {
                 b.textContent = expected;
                 b.classList.add(success ? 'is-right' : 'is-wrong');
             });
-            feedback.textContent = success ? `✅ Bravo ! +${points} points` : `❌ C'était : « ${expected} »`;
+            feedback.textContent = success ? ` Bravo ! +${points} points` : ` C'était : « ${expected} »`;
             feedback.className = `answer-feedback ${success ? 'is-right' : 'is-wrong'}`;
             input.disabled = true;
             sing.hidden = true;
@@ -251,14 +251,11 @@ function startSync(opts) {
         audio.removeEventListener('play', onPlay);
         audio.removeEventListener('pause', onPause);
         audio.removeEventListener('seeking', onSeeking);
+        audio.removeEventListener('seeked', onSeeked);
         audio.removeEventListener('ended', onEnded);
-        window.removeEventListener('resize', onResize);
         panel === null || panel === void 0 ? void 0 : panel.remove();
     };
 }
-// ---------------------------------------------------------------------------
-// Initialisation d'un round
-// ---------------------------------------------------------------------------
 window.initLyrics = function (songFileName, points, targetId) {
     return __awaiter(this, void 0, void 0, function* () {
         var _a;

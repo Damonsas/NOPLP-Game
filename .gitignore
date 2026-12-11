@@ -1,1 +1,4 @@
 data/serverdata/duelsavedata/duels.json
+node_modules
+projetnote.md
+schema.sql

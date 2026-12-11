@@ -1,90 +1,32 @@
-@use "mixins.scss" as *;
+@use 'mixins' as *;
 
-
-// bouton accueil
-.btn {
-        background: radial-gradient(#ccc0f3 , #9d00ff, #350857 70%);
-        color: #fff;
-        text-align: center;
-        padding: 10px;
-        border-radius: 30px;
-
-        a {
-            text-decoration: none;
-            color: #fff;
-        }
-    }
-
-    li {
-        list-style: none;
-        display: inline-block;
-        margin: 10px;
-    }
-
-button {
-    @include button-style();
-    color: #fff;
+// Tous les boutons et .btn = bouton principal jaune (Se connecter, Jouer, Commencer la partie…)
+button, .btn {
+    @include btn-gold;
+    a { color: inherit; text-decoration: none; }
 }
 
-.Connexion {
-    background: radial-gradient(#ccc0f3 , #6600ff, #200857 70%);
-
+// Variantes
+.btn-ghost, .btn-secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--line);
+    box-shadow: none;
+    &:hover { background: rgba(255, 255, 255, .08); box-shadow: none; }
 }
-// les boutons de welcome
-ol {
-    list-style: none;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 20px;
-    .btn {
-        @include button-style();
-                background: radial-gradient(#ccc0f3 , #9d00ff, #350857 70%);
-        color: #fff;
-        text-align: center;
+.btn-primary  { background: var(--blue); color: #fff; box-shadow: none; }
+.btn-success, .btn-sucess { background: var(--ok); color: #05301e; box-shadow: none; }
+.btn-warning  { background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); color: var(--on-gold); }
 
-        a {
-            text-decoration: none;
-            color: #fff;
-        }
-    }
+.Connexion { /* bouton "Se connecter" : style par défaut */ }
+
+// Boutons de duel / solo
+.button_prep_grille { display: flex; justify-content: center; gap: 12px; margin-top: 20px; }
+.duel-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.start-btn { text-align: center; margin: 20px 0; }
+
+.edit-duel-btn, .delete-duel-btn {
+    @extend .btn-ghost;
+    padding: 8px 12px;
 }
-
-// boutons de duel et solo
-
-.button_prep_grille{
-    display: flex;
-    justify-content: center;
-}
-
-.duel-buttons {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-}
-
-.start-btn {
-    text-align: center;
-    margin: 20px;
-}
-
-.btn-sucess {
-            background: #283fa7;
-            color: white;
-        }
-        
-        .btn-sucess:hover {
-            background: #1e1e7e;
-        }
-        
-        .btn-warning {
-            background: #ffc107;
-            color: #212529;
-        }
-        
-        .btn-warning:hover {
-            background: #e0a800;
-        }
-
-.btn-primary { background: #007bff; color: white; }
-        .btn-success { background: #28a745; color: white; }
-        .btn-warning { background: #ffc107; color: black; }
-        .btn-secondary { background: #6c757d; color: white; }
+.play-duel-btn { padding: 8px 22px; }

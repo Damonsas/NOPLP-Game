@@ -11,7 +11,7 @@ interface LyricsData {
 // } 
 
 interface TimedLine {
-    time: string | number; // le JSON contient "m:ss.cc" (ex: "1:03.24")
+    time: string | number; 
     text: string;
 }
 
@@ -110,7 +110,6 @@ function buildMaskedLine(line: string, count: number): MaskedLine {
     return { parts, answer: tokens.slice(first, last + 1).join('') };
 }
 
-/** Choisit une ligne qui contient assez de mots (évite de masquer "Alors" avec 8 mots à cacher). */
 function pickLineToMask(lines: TimedLine[], wanted: number): number {
     const counts = lines.map(l => (l.text.match(/[a-zA-ZÀ-ÿ]\S*/g) || []).length);
     const ok = counts.flatMap((c, i) => (c >= wanted ? [i] : []));
@@ -118,9 +117,7 @@ function pickLineToMask(lines: TimedLine[], wanted: number): number {
     return counts.indexOf(Math.max(...counts));
 }
 
-// ---------------------------------------------------------------------------
-// Synchronisation audio <-> paroles
-// ---------------------------------------------------------------------------
+
 
 interface RoundLine {
     el: HTMLElement;
@@ -138,7 +135,7 @@ let currentRound: (() => void) | null = null; // destroy() du round en cours
 function renderLine(rl: RoundLine) {
     const p = rl.el;
     if (rl.kind === 'locked') {
-        p.textContent = '🔒 [Paroles masquées]';
+        p.textContent = 'Paroles masquées';
         p.classList.add('same-song-hidden-line');
     } else if (rl.kind === 'masked' && rl.masked) {
         p.classList.add('masked');
@@ -174,36 +171,32 @@ function startSync(opts: {
     let raf = 0;
     let panel: HTMLElement | null = null;
 
-    const textEl = box.querySelector<HTMLElement>('.lyrics-text') ?? box;
-
-    // Le bloc de paroles glisse verticalement pour garder la ligne active au centre.
-    // Seules la précédente, l'active et la suivante sont visibles (les autres : opacité 0).
+    // Une seule ligne est visible à la fois : celle qui est en cours (.is-active).
+    // Le masquage des autres lignes est géré en CSS (voir _game.scss).
     const applyStates = (active: number) => {
         lines.forEach((l, i) => {
             l.el.classList.toggle('is-active', i === active);
             l.el.classList.toggle('is-past', i < active);
             l.el.classList.toggle('is-upcoming', i > active);
-            l.el.classList.toggle('is-far', i < active - 1 || i > active + 1);
         });
-        const target = lines[Math.max(active, 0)]?.el;
-        if (target) {
-            const y = box.clientHeight / 2 - (target.offsetTop + target.offsetHeight / 2);
-            textEl.style.transform = `translateY(${y}px)`;
-        }
     };
-    const onResize = () => { if (activeIndex > -2) applyStates(activeIndex); };
-    window.addEventListener('resize', onResize);
 
-    box.classList.remove('is-finished');
-    activeIndex = -1;
-    applyStates(-1); // avant le 1er timecode : la 1re ligne est centrée (elle est "la suivante")
-
-    const tick = () => {
+    const currentLineIndex = (): number => {
         const t = audio.currentTime;
         let active = -1;
         for (let i = 0; i < lines.length; i++) {
             if (lines[i].start <= t) active = i; else break;
         }
+        return active;
+    };
+
+    box.classList.remove('is-finished');
+    activeIndex = -1;
+    applyStates(-1); // avant le 1er timecode : aucune ligne affichée
+
+    const tick = () => {
+        const t = audio.currentTime;
+        const active = currentLineIndex();
         if (active !== activeIndex) {
             activeIndex = active;
             applyStates(active);
@@ -219,6 +212,11 @@ function startSync(opts: {
 
     const onPlay = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
     const onPause = () => cancelAnimationFrame(raf);
+    const onSeeked = () => {
+        // met l'affichage à jour même quand l'audio est en pause
+        const active = currentLineIndex();
+        if (active !== activeIndex) { activeIndex = active; applyStates(active); }
+    };
     const onSeeking = () => {
         // anti-triche : impossible de sauter au-delà du point de coupure
         if (!cutDone && audio.currentTime > lines[cutIndex].start) {
@@ -229,9 +227,8 @@ function startSync(opts: {
         cancelAnimationFrame(raf);
         // fin du morceau : on ré-affiche toute la chanson, défilable
         box.classList.add('is-finished');
-        textEl.style.transform = '';
         lines.forEach(l => {
-            l.el.classList.remove('is-upcoming', 'is-active', 'is-far');
+            l.el.classList.remove('is-upcoming', 'is-active');
             l.el.classList.add('is-past');
             if (l.kind === 'locked') {
                 l.el.textContent = l.text;
@@ -244,6 +241,7 @@ function startSync(opts: {
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
     audio.addEventListener('seeking', onSeeking);
+    audio.addEventListener('seeked', onSeeked);
     audio.addEventListener('ended', onEnded);
 
     // --- Phase "réponse" : écrire ou chanter -------------------------------
@@ -278,7 +276,7 @@ function startSync(opts: {
                 b.textContent = expected;
                 b.classList.add(success ? 'is-right' : 'is-wrong');
             });
-            feedback.textContent = success ? `✅ Bravo ! +${points} points` : `❌ C'était : « ${expected} »`;
+            feedback.textContent = success ? ` Bravo ! +${points} points` : ` C'était : « ${expected} »`;
             feedback.className = `answer-feedback ${success ? 'is-right' : 'is-wrong'}`;
             input.disabled = true;
             sing.hidden = true;
@@ -319,8 +317,8 @@ function startSync(opts: {
         audio.removeEventListener('play', onPlay);
         audio.removeEventListener('pause', onPause);
         audio.removeEventListener('seeking', onSeeking);
+        audio.removeEventListener('seeked', onSeeked);
         audio.removeEventListener('ended', onEnded);
-        window.removeEventListener('resize', onResize);
         panel?.remove();
     };
 }

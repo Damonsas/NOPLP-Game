@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -26,18 +27,30 @@ type Duel struct {
 }
 
 type GameSession struct {
-	ID            string         `json:"id"`
-	DuelID        int            `json:"duelId"`
-	CurrentLevel  string         `json:"currentLevel"`
-	SelectedSongs map[string]int `json:"selectedSongs"`
-	Joueur1Score  int            `json:"joueur1Score"`
-	Joueur2Score  int            `json:"joueur2Score"`
-	StartedAt     time.Time      `json:"startedAt"`
-	Status        string         `json:"status"`
+	ID             string         `json:"id"`
+	DuelID         int            `json:"duelId"`
+	MaestroName    string         `json:"maestroName"`
+	ChallengerName string         `json:"challengerName"`
+	CurrentLevel   string         `json:"currentLevel"`
+	SelectedSongs  map[string]int `json:"selectedSongs"`
+	Joueur1Score   int            `json:"joueur1Score"`
+	Joueur2Score   int            `json:"joueur2Score"`
+	StartedAt      time.Time      `json:"startedAt"`
+	Status         string         `json:"status"` // choosing | answering | finished
+
+	// Tours
+	TurnIndex     int          `json:"turnIndex"`
+	CurrentPlayer int          `json:"currentPlayer"` // 1 = maestro, 2 = challenger
+	UsedLevels    map[int]bool `json:"usedLevels"`
+	PendingLevel  int          `json:"pendingLevel"`
+	Turns         []Turn       `json:"turns"`
+	SavedDuelID   int          `json:"savedDuelId,omitempty"`
 
 	CurrentSong   *Song  `json:"currentSong,omitempty"`
 	LyricsContent string `json:"lyricsContent,omitempty"`
 	LyricsVisible bool   `json:"lyricsVisible"`
+
+	mu sync.Mutex
 }
 
 var duels []Duel
@@ -55,10 +68,11 @@ const (
 )
 
 type ChallengernameData struct {
-	Cname    string // Joueur 2 (challenger)
-	Maestro  string // Joueur 1 (maestro)
-	Message1 string
-	Message2 string
+	Cname     string
+	Maestro   string
+	Message1  string
+	Message2  string
+	SessionID string
 }
 
 type JoueurData struct {

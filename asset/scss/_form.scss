@@ -1,65 +1,42 @@
-@use "mixins" as *;
+@use 'mixins' as *;
+
+// Champs (Figma 01 : fond bleu nuit, liseré bleu, coins 8px)
+input[type="text"], input[type="number"], input[type="password"], select, textarea {
+    width: 100%;
+    padding: 1em;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--row-right);
+    color: var(--text);
+    font: inherit;
+    font-size: .9rem;
+
+    &::placeholder { color: var(--text-dim); }
+    &:focus { outline: 2px solid var(--spot); outline-offset: 1px; }
+}
+
+select option { background: var(--stage); color: #fff; }
 
 .form-container {
-    background: linear-gradient( #3675ff,#4c64ff, #13007f );
-    padding: 20px;
-    border: 2px solid #560af9;
-    margin: 10px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    h2, h3, h4{
-        color: #ffffff;
-        text-align: center;
-    }
-    h2{
-        color: #560af9;
-    }
+    @include panel;
+    width: 100%;
+    max-width: 75vw;
+    margin: 0 auto;
+    @include colcenter;
+    gap: 1em;
+
+    h2, h3, h4 { color: var(--text); text-align: left; }
+    h2 { font-size: 1.5rem; }
+    h4 { font-size: .85rem; font-weight: 400; color: var(--text-dim); }
 }
 
 #newDuelForm, #newSoloForm {
     width: 100%;
-    max-width: 600px;
+    max-width: 60vw;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 15px;
-    label {
-        font-weight: bold;
-        color: #ffffff;
-        text-align: center;
-    }
-    input[type="text"], input[type="number"], select{
-        width: 100%;
-        padding: 8px;
-        border: 1px solid #560af9;
-        border-radius: 4px;
-        box-sizing: border-box;
-    }
+    gap: 14px;
 
-   select{
-        background: linear-gradient( #6609d7, #3804b2);  
-        color: #fff;
-            select:focus {
-        outline: 2px solid #560af9;
-        }
-        option {
-            background: linear-gradient( #6609d7, #3804b2);  
-            color: #0000;
-        }
-            option:hover {
-                background: #3675ff;
-                color: #fff;
-            }
-   }
-    button {
-        background-color: #4c64ff;
-        color: rgb(243, 250, 255);
-        padding: 10px;
-        border: none;
-        border-radius: 4px;
-        cursor: pointer;
-        &:hover {
-            background-color: #3675ff;
-        }
-    }
+    label { font-weight: 700; color: var(--text); }
 }

@@ -7,6 +7,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="../asset/ressource/img/favicon/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="../asset/ressource/img/favicon/favicon-16x16.png">
     <link rel="manifest" href="/site.webmanifest">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
     <link rel="stylesheet" href="/asset/scss/style.css">
 
     <script src="https://kit.fontawesome.com/8b05597a3d.js" crossorigin="anonymous"></script>
@@ -17,34 +18,41 @@
     <script defer type="module" src="/asset/js/gamenotification.js"></script>
     <title>Mode duel</title>
 </head>
-<body>
-    <div id="mainbody">
-    <nav class="nav_toggle">
-        <button type="button" class="menu-toggle-btn" id="menutogglebtn">
-            <i class="fa-solid fa-bars"></i>
-        </button>
-        <div class="side-bar" id="sidebarmenu">            
-            <li class="btn">
-                <a href="../">Accueil <i class="fa-regular fa-house"></i></a>
-            </li>
-        </div>
-    </nav>
-    
-    <div>
-        <section class="sectionaff">
-            <form action="/duel" method="GET">
-                <input type="text" name="cname" placeholder="Votre nom" value="{{.Cname}}">
-                <input type="hidden" name="name" value="{{.Maestro}}">
-                <button type="submit" class="Connexion">Connexion du challenger</button>
-            </form>    
-            <h2>Bienvenue à toi <span>{{.Message1}}</span> !</h2>
-            <h2>Tu vas affronter le Maestro du jour <span>{{.Message2}}</span></h2>
-        </section>
+<script>const SESSION_ID = "{{.SessionID}}";</script>
+<body class="mode-duel">
+    <main id="mainbody">
+        <nav class="nav_toggle">
+            <button type="button" class="menu-toggle-btn" id="menutogglebtn">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+            <div class="side-bar" id="sidebarmenu">            
+                <li class="btn">
+                    <a href="../">Accueil <i class="fa-regular fa-house"></i></a>
+                </li>
+            </div>
+        </nav>
+        
+        <div>
+            <section class="sectionaff">
+                <form class="form" action="/duel" method="GET">
+                    <input type="text" name="cname" placeholder="Votre nom" value="{{.Cname}}">
+                    <input type="hidden" name="name" value="{{.Maestro}}">
+                    <button type="submit" class="Connexion">Connexion du challenger</button>
+                </form>    
+                <h2>Bienvenue à toi <span>{{.Message1}}</span> !</h2>
+                <h2>Tu vas affronter le Maestro du jour <span>{{.Message2}}</span></h2>
+            </section>
 
-        <section class="Sectionduel">
-            <div id="PrepGrille"></div>
-        </section>
-    </div>
-</div>
+            <section class="Sectionduel">
+                <div id="PrepGrille"></div>
+            </section>
+        </div>
+    </main>
+    <footer id="footer">
+        <p>Développé par amour et passion <i class="fa-solid fa-headphones"></i> </p>
+        <p>© 2024 Noplp-jeu. Tous droits réservés.</p>
+        <a href="https://github.com/Damonsas" class="social-link" target="_blank">
+        <img src="./asset/ressource/img/github-mark-white.png" alt="" style="width: 35px; height: 35px;">
+    </footer>
 </body>
 </html>
