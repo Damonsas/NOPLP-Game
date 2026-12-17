@@ -2,11 +2,14 @@ package controllers
 
 import (
 	"NOPLP-Game/data"
+	musicAPI "NOPLP-Game/internal/music"
 	game "NOPLP-Game/routes/pages"
 	"encoding/json"
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/gorilla/mux"
 )
@@ -112,13 +115,90 @@ func AnswerHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if finished {
-		id, err := data.SaveDuel(r.Context(), s)
-		if err != nil {
-			log.Println("Erreur sauvegarde duel:", err)
-		} else {
-			s.SetSaved(id)
-		}
+	if finished && s.IsFinished() {
+		saveFinishedDuel(r, s)
 	}
 	writeJSON(w, s)
+}
+
+func SameSongAnswerHandler(w http.ResponseWriter, r *http.Request) {
+	s := game.GetSession(mux.Vars(r)["id"])
+	if s == nil {
+		http.Error(w, "session introuvable", http.StatusNotFound)
+		return
+	}
+
+	var req struct {
+		Word string `json:"word"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "requête invalide", http.StatusBadRequest)
+		return
+	}
+
+	correctWords, expected, fault, err := s.AnswerSameSong(req.Word)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if s.IsFinished() {
+		saveFinishedDuel(r, s)
+	}
+	writeJSON(w, map[string]interface{}{
+		"session":      s,
+		"correctWords": correctWords,
+		"fault":        fault,
+		"expected":     expected,
+	})
+}
+
+func SameSongMissHandler(w http.ResponseWriter, r *http.Request) {
+	s := game.GetSession(mux.Vars(r)["id"])
+	if s == nil {
+		http.Error(w, "session introuvable", http.StatusNotFound)
+		return
+	}
+
+	if err := s.MissSameSongAttempt(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if s.IsFinished() {
+		saveFinishedDuel(r, s)
+	}
+	writeJSON(w, s)
+}
+
+func MusicPreviewHandler(w http.ResponseWriter, r *http.Request) {
+	title := strings.TrimSpace(r.URL.Query().Get("title"))
+	artist := strings.TrimSpace(r.URL.Query().Get("artist"))
+	if title == "" || artist == "" || len(title) > 200 || len(artist) > 200 {
+		http.Error(w, "Titre et artiste valides requis", http.StatusBadRequest)
+		return
+	}
+
+	preview, err := musicAPI.SearchMusicPreview(r.Context(), title, artist)
+	if err != nil {
+		switch {
+		case errors.Is(err, musicAPI.ErrJamendoClientIDMissing):
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		case errors.Is(err, musicAPI.ErrMusicPreviewNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+		default:
+			log.Printf("Erreur de recherche d'aperçu Jamendo: %v", err)
+			http.Error(w, "Le service d'aperçu musical est indisponible", http.StatusBadGateway)
+		}
+		return
+	}
+
+	writeJSON(w, preview)
+}
+
+func saveFinishedDuel(r *http.Request, s *game.GameSession) {
+	id, err := data.SaveDuel(r.Context(), s)
+	if err != nil {
+		log.Println("Erreur sauvegarde duel:", err)
+		return
+	}
+	s.SetSaved(id)
 }

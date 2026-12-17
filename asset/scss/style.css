@@ -172,6 +172,77 @@
   margin: 1em 0;
   text-align: center;
 }
+#turn-banner .versus {
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto 16px;
+  padding: 0;
+}
+#turn-banner .player-card {
+  width: auto;
+  margin: 0;
+  padding: 14px;
+  min-width: 0;
+  box-shadow: 0 0 18px rgba(47, 123, 255, 0.18);
+}
+#turn-banner .versus-sep {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+#turn-banner .player-card--challenger {
+  box-shadow: 0 0 18px rgba(155, 60, 255, 0.18);
+}
+#turn-banner #turn-text {
+  width: auto;
+  margin: 0 auto 12px;
+  padding: 0;
+  font-weight: 700;
+}
+#turn-banner #turn-levels {
+  width: auto;
+  margin: 0 auto;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+#turn-banner #turn-levels button[hidden] {
+  display: none;
+}
+#turn-banner #turn-levels button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#mainbody .points-grid > .level-wrapper {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.level-wrapper[hidden] {
+  display: none;
+}
+.level-wrapper.is-current .point-button {
+  border-color: var(--spot);
+}
+
+#mainbody #same-song-controls {
+  width: 100%;
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid var(--spot);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+#mainbody #same-song-controls .answer-row {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
 
 .song-card {
   background: linear-gradient(165deg, var(--panel-top) 0%, var(--panel-mid) 50%, var(--panel-bottom) 100%);

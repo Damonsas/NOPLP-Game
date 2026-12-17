@@ -41,4 +41,14 @@ Tout comme dans la célèbre émission de télévision, le principe est simple :
 
 1. **Cloner le dépôt :**
    ```bash
-   git clone [https://github.com/Damonsas/NOPLP-Game.git](https://github.com/Damonsas/NOPLP-Game.git)
+   git clone https://github.com/Damonsas/NOPLP-Game.git
+   ```
+
+## Aperçus musicaux
+
+Les aperçus du mode Duel utilisent le catalogue de [Jamendo](https://www.jamendo.com/), séparé des MP3 instrumentaux utilisés pendant les manches. Pour les activer :
+
+1. Créez une application sur le [portail développeur Jamendo](https://devportal.jamendo.com/) et récupérez son `client_id`.
+2. Définissez `JAMENDO_CLIENT_ID` dans votre fichier `.env` local ou dans les variables d'environnement de l'hébergeur.
+
+L'API Jamendo est gratuite pour un usage non commercial. Les aperçus affichent l'artiste, le lien vers le morceau et sa licence Creative Commons. Vérifiez la licence de chaque morceau et les conditions Jamendo avant tout changement d'usage.

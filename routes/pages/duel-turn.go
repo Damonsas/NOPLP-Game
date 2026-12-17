@@ -5,8 +5,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 var levels = []int{50, 40, 30, 20, 10}
@@ -86,7 +90,11 @@ func (s *GameSession) Answer(correct bool) (finished bool, err error) {
 	s.TurnIndex++
 
 	if s.TurnIndex >= len(turnOrder) {
-		s.Status = "finished"
+		if len(s.sameSongWords) > 0 {
+			s.startSameSongLocked()
+		} else {
+			s.Status = "finished"
+		}
 		return true, nil
 	}
 	s.CurrentPlayer = turnOrder[s.TurnIndex]
@@ -94,8 +102,142 @@ func (s *GameSession) Answer(correct bool) (finished bool, err error) {
 	return false, nil
 }
 
+func (s *GameSession) SetSameSongWords(words []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.sameSongWords = append([]string(nil), words...)
+	s.SameSongWordCount = len(s.sameSongWords)
+}
+
+func (s *GameSession) startSameSongLocked() {
+	s.SameSongFirstPlayer = 1
+	if s.Joueur2Score > s.Joueur1Score {
+		s.SameSongFirstPlayer = 2
+	}
+	s.CurrentPlayer = s.SameSongFirstPlayer
+	s.SameSongWordIndex = 0
+	s.Status = "same-song"
+}
+
+func normalizeLyricsWord(word string) string {
+	word = strings.ReplaceAll(strings.ToLower(word), "œ", "oe")
+	var normalized strings.Builder
+	for _, character := range norm.NFD.String(word) {
+		if unicode.Is(unicode.Mn, character) {
+			continue
+		}
+		if unicode.IsLetter(character) || unicode.IsDigit(character) {
+			normalized.WriteRune(character)
+		}
+	}
+	return normalized.String()
+}
+
+func (s *GameSession) playerScore(player int) int {
+	if player == 1 {
+		return s.Joueur1Score
+	}
+	return s.Joueur2Score
+}
+
+func (s *GameSession) addPlayerPoint(player int) {
+	if player == 1 {
+		s.Joueur1Score++
+	} else {
+		s.Joueur2Score++
+	}
+}
+
+func (s *GameSession) finishSameSongLocked(winner int) {
+	s.SameSongWinner = winner
+	s.Status = "finished"
+}
+
+func (s *GameSession) MissSameSongAttempt() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.Status != "same-song" {
+		return errors.New("la même chanson n'est pas en cours")
+	}
+
+	if s.CurrentPlayer == s.SameSongFirstPlayer {
+		secondPlayer := 3 - s.SameSongFirstPlayer
+		s.CurrentPlayer = secondPlayer
+		s.SameSongWordIndex = 0
+		if s.playerScore(secondPlayer)+s.SameSongWordCount <= s.playerScore(s.SameSongFirstPlayer) {
+			s.finishSameSongLocked(s.SameSongFirstPlayer)
+		}
+		return nil
+	}
+
+	s.finishSameSongLocked(s.SameSongFirstPlayer)
+	return nil
+}
+
+func (s *GameSession) AnswerSameSong(words string) (correctWords int, expected string, fault bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.Status != "same-song" {
+		return 0, "", false, errors.New("la même chanson n'est pas en cours")
+	}
+	if s.SameSongWordIndex < 0 || s.SameSongWordIndex >= len(s.sameSongWords) {
+		return 0, "", false, errors.New("aucun mot disponible dans la même chanson")
+	}
+	givenWords := strings.Fields(words)
+	if len(givenWords) == 0 {
+		return 0, "", false, errors.New("saisissez au moins un mot")
+	}
+
+	secondPlayer := 3 - s.SameSongFirstPlayer
+	for _, givenWord := range givenWords {
+		expected = s.sameSongWords[s.SameSongWordIndex]
+		if normalizeLyricsWord(givenWord) != normalizeLyricsWord(expected) {
+			fault = true
+			if s.CurrentPlayer == s.SameSongFirstPlayer {
+				s.CurrentPlayer = secondPlayer
+				s.SameSongWordIndex = 0
+				if s.playerScore(secondPlayer)+s.SameSongWordCount <= s.playerScore(s.SameSongFirstPlayer) {
+					s.finishSameSongLocked(s.SameSongFirstPlayer)
+				}
+			} else {
+				s.finishSameSongLocked(s.SameSongFirstPlayer)
+			}
+			return correctWords, expected, fault, nil
+		}
+
+		s.addPlayerPoint(s.CurrentPlayer)
+		s.SameSongWordIndex++
+		correctWords++
+
+		if s.CurrentPlayer == s.SameSongFirstPlayer {
+			if s.SameSongWordIndex == s.SameSongWordCount {
+				s.finishSameSongLocked(s.SameSongFirstPlayer)
+			}
+		} else if s.playerScore(s.CurrentPlayer) > s.playerScore(s.SameSongFirstPlayer) {
+			s.finishSameSongLocked(s.CurrentPlayer)
+		} else if s.SameSongWordIndex == s.SameSongWordCount ||
+			s.playerScore(s.CurrentPlayer)+s.SameSongWordCount-s.SameSongWordIndex <= s.playerScore(s.SameSongFirstPlayer) {
+			s.finishSameSongLocked(s.SameSongFirstPlayer)
+		}
+
+		if s.Status == "finished" {
+			return correctWords, "", false, nil
+		}
+	}
+	return correctWords, "", false, nil
+}
+
 func (s *GameSession) SetSaved(id int) {
 	s.mu.Lock()
 	s.SavedDuelID = id
 	s.mu.Unlock()
+}
+
+func (s *GameSession) IsFinished() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Status == "finished"
 }

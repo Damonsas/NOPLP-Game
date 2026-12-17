@@ -8,8 +8,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 import { showNotification } from './gamenotification.js';
-import { addDuel, loadDuelsFromStorage, preparedDuels } from './gamelogic.js';
-const DUEL_POINTS_CATEGORIES = [50, 40, 30, 20, 10];
+import { addDuel, loadDuelsFromStorage, preparedDuels, DUEL_POINT_LEVELS } from './game-data.js';
 let editingDuelId = null;
 function getLyricsListLocal() {
     return __awaiter(this, void 0, void 0, function* () {
@@ -141,7 +140,7 @@ function handleEditDuel(duelId) {
             if (sameSongSelect && duel.sameSong)
                 sameSongSelect.value = duel.sameSong.lyricsFile || '';
             if (duel.points) {
-                DUEL_POINTS_CATEGORIES.forEach(pts => {
+                DUEL_POINT_LEVELS.forEach(pts => {
                     var _a, _b;
                     const categoryData = duel.points[pts];
                     if (categoryData) {
@@ -265,7 +264,7 @@ function renderCreateDuelForm(lyricsFiles) {
           ${songOptions}
         </select>
   `;
-    DUEL_POINTS_CATEGORIES.forEach(points => {
+    DUEL_POINT_LEVELS.forEach(points => {
         formHtml += `
       <div class="point-category">
         <h4>${points} Points</h4>

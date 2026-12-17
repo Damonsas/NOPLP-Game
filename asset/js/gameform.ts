@@ -1,7 +1,5 @@
 import { showNotification } from './gamenotification.js';
-import { addDuel, loadDuelsFromStorage, preparedDuels, Duel } from './gamelogic.js';
-
-const DUEL_POINTS_CATEGORIES = [50, 40, 30, 20, 10];
+import { addDuel, loadDuelsFromStorage, preparedDuels, DUEL_POINT_LEVELS, Duel } from './game-data.js';
 
 let editingDuelId: number | null = null;
 
@@ -144,7 +142,7 @@ async function handleEditDuel(duelId: string) {
     if (sameSongSelect && duel.sameSong) sameSongSelect.value = duel.sameSong.lyricsFile || '';
 
     if (duel.points) {
-      DUEL_POINTS_CATEGORIES.forEach(pts => {
+      DUEL_POINT_LEVELS.forEach(pts => {
         const categoryData = (duel.points as any)[pts];
         if (categoryData) {
           const themeInput = document.querySelector(`input[name="theme-${pts}"]`) as HTMLInputElement;
@@ -278,7 +276,7 @@ function renderCreateDuelForm(lyricsFiles: string[]): void {
         </select>
   `;
 
-  DUEL_POINTS_CATEGORIES.forEach(points => {
+  DUEL_POINT_LEVELS.forEach(points => {
     formHtml += `
       <div class="point-category">
         <h4>${points} Points</h4>

@@ -39,18 +39,23 @@ type GameSession struct {
 	Status         string         `json:"status"` // choosing | answering | finished
 
 	// Tours
-	TurnIndex     int          `json:"turnIndex"`
-	CurrentPlayer int          `json:"currentPlayer"` // 1 = maestro, 2 = challenger
-	UsedLevels    map[int]bool `json:"usedLevels"`
-	PendingLevel  int          `json:"pendingLevel"`
-	Turns         []Turn       `json:"turns"`
-	SavedDuelID   int          `json:"savedDuelId,omitempty"`
+	TurnIndex           int          `json:"turnIndex"`
+	CurrentPlayer       int          `json:"currentPlayer"` // 1 = maestro, 2 = challenger
+	UsedLevels          map[int]bool `json:"usedLevels"`
+	PendingLevel        int          `json:"pendingLevel"`
+	Turns               []Turn       `json:"turns"`
+	SavedDuelID         int          `json:"savedDuelId,omitempty"`
+	SameSongFirstPlayer int          `json:"sameSongFirstPlayer,omitempty"`
+	SameSongWordIndex   int          `json:"sameSongWordIndex"`
+	SameSongWordCount   int          `json:"sameSongWordCount"`
+	SameSongWinner      int          `json:"sameSongWinner,omitempty"`
 
 	CurrentSong   *Song  `json:"currentSong,omitempty"`
 	LyricsContent string `json:"lyricsContent,omitempty"`
 	LyricsVisible bool   `json:"lyricsVisible"`
 
-	mu sync.Mutex
+	sameSongWords []string
+	mu            sync.Mutex
 }
 
 var duels []Duel

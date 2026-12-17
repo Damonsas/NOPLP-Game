@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -10,7 +11,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -189,6 +192,18 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 			id, sess.ID, url.QueryEscape(maestro), url.QueryEscape(challenger)), http.StatusSeeOther)
 	}
 
+	var sameSongWords []string
+	if sameSongLyricsExists {
+		var err error
+		sameSongWords, err = loadSameSongWords(selectedDuel.SameSong.LyricsFile)
+		if err != nil {
+			log.Printf("Erreur de chargement des paroles de la même chanson : %v", err)
+			http.Error(w, "Impossible de préparer la même chanson", http.StatusInternalServerError)
+			return
+		}
+	}
+	sess.SetSameSongWords(sameSongWords)
+
 	templateData := struct {
 		Duel                 *Duel
 		LevelsOrder          []string
@@ -229,12 +244,13 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 			<link rel="stylesheet" href="/asset/scss/style.css">
 
     		<script src="https://kit.fontawesome.com/8b05597a3d.js" crossorigin="anonymous"></script>
-			<script>window.SESSION_ID = "{{.SessionID}}";</script>
+			<script>
+				window.SESSION_ID = "{{.SessionID}}";
+				window.SAME_SONG_FILE = "{{.Duel.SameSong.LyricsFile}}";
+			</script>
 
 			<script defer src="/asset/js/script.js"></script>
-    		<script defer type="module" src="/asset/js/gameform.js"></script>
-    		<script defer type="module" src="/asset/js/gamelogic.js"></script>
-    		<script defer type="module" src="/asset/js/gamenotification.js"></script>
+			<script defer type="module" src="/asset/js/duel-session.js"></script>
 			<script defer type="module" src="/asset/js/gamedisplay.js"></script>
 
 		</head>
@@ -256,7 +272,19 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 				</section>
 
 				<section id="turn-banner">
-					<div id="turn-scores"></div>
+					<div id="turn-scores" class="versus" aria-live="polite">
+						<div class="player-card">
+							<small>MAESTRO</small>
+							<strong id="maestro-name"></strong>
+							<span class="score" id="maestro-score">0</span>
+						</div>
+						<div class="versus-sep">VS</div>
+						<div class="player-card player-card--challenger">
+							<small>CHALLENGER</small>
+							<strong id="challenger-name"></strong>
+							<span class="score" id="challenger-score">0</span>
+						</div>
+					</div>
 					<div id="turn-text">Chargement...</div>
 					<div id="turn-levels">
 						<button type="button" data-level="50">50</button>
@@ -309,20 +337,28 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 								</div>
 
 								<div class="actions" id="action-buttons-same-song">
-									<button class="startLyricsBtn start-lyrics-button" 
-											onclick="initLyrics('{{.Duel.SameSong.LyricsFile}}', 'same-song', 'lyrics-text-same-song')">
-										Démarrer
+									<button type="button" class="startLyricsBtn start-lyrics-button" id="start-same-song">
+										Démarrer / rejouer la chanson
 									</button>
 									<a class="startLyricsBtn btn btn-secondary" href="/duel">Retour aux duels</a>
+								</div>
+								<div id="same-song-controls" style="display: none;">
+									<p id="same-song-progress"></p>
+									<div class="answer-row">
+										<input type="text" id="same-song-input" class="answer-input" placeholder="Le prochain mot ou les paroles…" autocomplete="off">
+										<button type="button" id="same-song-voice" class="answer-btn answer-sing">🎤 Chanter</button>
+										<button type="button" id="same-song-submit" class="answer-btn answer-submit">Valider le mot</button>
+									</div>
+									<p id="same-song-feedback" class="answer-feedback" aria-live="polite"></p>
 								</div>
 							</section>
 						</div>
 					</div>
 
-					<div class="points-grid">
+					<div class="points-grid" id="points-grid">
 						{{range $levelIndex, $level := .LevelsOrder}}
 						{{$pointLevel := index $.Duel.Points $level}}
-						<div class="level-wrapper"> 
+						<div class="level-wrapper" data-level="{{$level}}">
 						<button class="point-button fade-in-left-normal" onclick="toggleLevelSongs('level-{{$level}}')">
 							<div>{{$level}} Points</div>
 							<div style="font-size: 14px; margin-top: 5px;">{{$pointLevel.Theme}}</div>
@@ -335,7 +371,7 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 								</div>
 								<div class="level-songs-container">
 									{{range $songIndex, $song := $pointLevel.Songs}}
-									<div class="song-card" onclick="previewSong('{{$song.Titre}}', '{{$song.Artiste}}')">
+									<div class="song-card" onclick="previewSong('{{$song.Titre}}','{{$song.Artiste}}','preview-attribution-{{$level}}-{{$songIndex}}')">
 										<div class="song-info">
 											<div class="song-titre" style="color: white">{{$song.Titre}}</div>
 											<div class="song-artiste" style="color: white">par {{$song.Artiste}}</div>
@@ -348,7 +384,7 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 											{{end}}
 										</div>
 										<div class="song-actions">
-											<button type="button" class="btn-preview" onclick="event.stopPropagation(); previewSong('{{$song.Titre}}', '{{$song.Artiste}}')">
+											<button type="button" class="btn-preview" onclick="event.stopPropagation(); previewSong('{{$song.Titre}}','{{$song.Artiste}}','preview-attribution-{{$level}}-{{$songIndex}}')">
 												🎵 Aperçu
 											</button>
 											<button type="button" class="btn-select" onclick="event.stopPropagation(); displaySongSelection('selection-{{$level}}-{{$songIndex}}')">
@@ -376,6 +412,7 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 												</div>
 											</section>
 										</div>
+										<p class="music-preview-attribution" id="preview-attribution-{{$level}}-{{$songIndex}}" hidden aria-live="polite"></p>
 									</div>
 									{{end}}
 								</div>
@@ -409,6 +446,113 @@ func CreateGameSession(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Erreur lors de l'exécution du template", http.StatusInternalServerError)
 		return
 	}
+}
+
+func loadSameSongWords(file *string) ([]string, error) {
+	if file == nil || *file == "" {
+		return nil, nil
+	}
+
+	filePath := filepath.Join(paroleDataPath, *file)
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("lecture du fichier %q : %w", *file, err)
+	}
+
+	return parseSameSongWords(content, *file)
+}
+
+func parseSameSongWords(content []byte, source string) ([]string, error) {
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(content, &root); err != nil {
+		return nil, fmt.Errorf("décodage du fichier %q : %w", source, err)
+	}
+	paroles, exists := root["parole"]
+	if !exists {
+		return nil, fmt.Errorf("aucune section de paroles dans %q", source)
+	}
+
+	type timedLine struct {
+		at   float64
+		text string
+	}
+	type lyricsLine struct {
+		Time json.RawMessage `json:"time"`
+		Text string          `json:"text"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(paroles))
+	opening, err := decoder.Token()
+	if err != nil || opening != json.Delim('{') {
+		return nil, fmt.Errorf("sections de paroles invalides dans %q", source)
+	}
+
+	var lines []timedLine
+	allLinesTimed := true
+	for decoder.More() {
+		if _, err := decoder.Token(); err != nil {
+			return nil, fmt.Errorf("lecture des sections de %q : %w", source, err)
+		}
+		var section []lyricsLine
+		if err := decoder.Decode(&section); err != nil {
+			return nil, fmt.Errorf("décodage des paroles de %q : %w", source, err)
+		}
+		for _, line := range section {
+			at, hasTime, err := parseLyricsTime(line.Time)
+			if err != nil {
+				return nil, fmt.Errorf("horodatage invalide dans %q : %w", source, err)
+			}
+			allLinesTimed = allLinesTimed && hasTime
+			lines = append(lines, timedLine{at: at, text: line.Text})
+		}
+	}
+	closing, err := decoder.Token()
+	if err != nil {
+		return nil, fmt.Errorf("fin des sections de %q invalide : %w", source, err)
+	}
+	if closing != json.Delim('}') {
+		return nil, fmt.Errorf("fin des sections de %q invalide", source)
+	}
+	if allLinesTimed {
+		sort.SliceStable(lines, func(i, j int) bool { return lines[i].at < lines[j].at })
+	}
+
+	var words []string
+	for _, line := range lines {
+		for _, token := range strings.Fields(line.text) {
+			if normalizeLyricsWord(token) != "" {
+				words = append(words, token)
+			}
+		}
+	}
+	return words, nil
+}
+
+func parseLyricsTime(raw json.RawMessage) (float64, bool, error) {
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return 0, false, nil
+	}
+
+	var text string
+	if err := json.Unmarshal(raw, &text); err == nil {
+		if strings.TrimSpace(text) == "" {
+			return 0, false, nil
+		}
+		seconds := 0.0
+		for _, part := range strings.Split(text, ":") {
+			value, err := strconv.ParseFloat(part, 64)
+			if err != nil {
+				return 0, false, err
+			}
+			seconds = seconds*60 + value
+		}
+		return seconds, true, nil
+	}
+
+	var seconds float64
+	if err := json.Unmarshal(raw, &seconds); err != nil {
+		return 0, false, err
+	}
+	return seconds, true, nil
 }
 
 func SelectSongForLevel(w http.ResponseWriter, r *http.Request) {

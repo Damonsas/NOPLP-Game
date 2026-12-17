@@ -7,6 +7,8 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
+import { showNotification } from './gamenotification.js';
+import { getMusicAudioUrl } from './music-audio.js';
 function selectSong(songId) {
     return __awaiter(this, void 0, void 0, function* () {
         try {
@@ -49,6 +51,171 @@ function normalize(s) {
     return s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 }
+function setupSpeechInput(input, button, feedback, submit) {
+    const speechWindow = window;
+    const SR = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!SR) {
+        button.hidden = true;
+        return () => { };
+    }
+    let recognition = null;
+    let finalTranscript = '';
+    let interimTranscript = '';
+    let discardTranscript = false;
+    button.onclick = () => {
+        if (input.disabled)
+            return;
+        if (recognition) {
+            recognition.stop();
+            return;
+        }
+        const rec = new SR();
+        recognition = rec;
+        finalTranscript = '';
+        interimTranscript = '';
+        discardTranscript = false;
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        rec.lang = 'fr-FR';
+        rec.interimResults = true;
+        rec.onresult = event => {
+            interimTranscript = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const result = event.results[i];
+                const transcript = result[0].transcript.trim();
+                if (result.isFinal)
+                    finalTranscript = `${finalTranscript} ${transcript}`.trim();
+                else
+                    interimTranscript = `${interimTranscript} ${transcript}`.trim();
+            }
+            input.value = `${finalTranscript} ${interimTranscript}`.trim();
+            feedback.textContent = input.value
+                ? `Reconnaissance en cours : « ${input.value} »`
+                : 'Écoute en cours…';
+            feedback.className = 'answer-feedback';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        rec.onerror = event => {
+            feedback.textContent = `Erreur de reconnaissance vocale : ${event.error}`;
+            feedback.className = 'answer-feedback is-wrong';
+        };
+        rec.onend = () => {
+            recognition = null;
+            button.classList.remove('is-listening');
+            button.textContent = '🎤 Chanter';
+            submit.disabled = false;
+            if (discardTranscript || input.disabled) {
+                input.value = '';
+                discardTranscript = false;
+                return;
+            }
+            input.value = `${finalTranscript} ${interimTranscript}`.trim();
+            if (input.value) {
+                feedback.textContent = `Reconnu : « ${input.value} » — vérifiez puis validez.`;
+                feedback.className = 'answer-feedback';
+                input.focus();
+            }
+            else if (!feedback.textContent.startsWith('Erreur de reconnaissance')) {
+                feedback.textContent = "Aucun mot reconnu. Réessayez ou saisissez la réponse.";
+                feedback.className = 'answer-feedback is-wrong';
+            }
+        };
+        button.textContent = 'Arrêter';
+        button.classList.add('is-listening');
+        submit.disabled = true;
+        feedback.textContent = 'Écoute en cours…';
+        feedback.className = 'answer-feedback';
+        try {
+            rec.start();
+        }
+        catch (error) {
+            recognition = null;
+            button.classList.remove('is-listening');
+            button.textContent = '🎤 Chanter';
+            submit.disabled = false;
+            feedback.textContent = "Impossible de démarrer la reconnaissance vocale.";
+            feedback.className = 'answer-feedback is-wrong';
+            console.error("Erreur lors du démarrage de la reconnaissance vocale :", error);
+        }
+    };
+    return () => {
+        discardTranscript = true;
+        recognition === null || recognition === void 0 ? void 0 : recognition.stop();
+    };
+}
+window.setupSpeechInput = setupSpeechInput;
+let previewAudio = null;
+let previewRequestID = 0;
+function createAttributionLink(url, label) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = label;
+    link.addEventListener('click', event => event.stopPropagation());
+    return link;
+}
+function renderPreviewAttribution(targetID, preview) {
+    const attribution = document.getElementById(targetID);
+    if (!attribution)
+        return false;
+    attribution.replaceChildren(document.createTextNode('Extrait Jamendo : '), createAttributionLink(preview.trackUrl, `${preview.trackTitle} — ${preview.artistName}`), document.createTextNode(' · Licence : '), createAttributionLink(preview.licenseUrl, 'Creative Commons'));
+    attribution.hidden = false;
+    return true;
+}
+window.previewSong = (title, artist, attributionTargetID) => __awaiter(void 0, void 0, void 0, function* () {
+    if (!title.trim() || !artist.trim()) {
+        showNotification("Titre ou artiste manquant pour cet aperçu.", 'error');
+        return;
+    }
+    const requestID = ++previewRequestID;
+    previewAudio === null || previewAudio === void 0 ? void 0 : previewAudio.pause();
+    previewAudio = null;
+    const params = new URLSearchParams({ title, artist });
+    try {
+        const response = yield fetch(`/api/music/preview?${params}`);
+        if (!response.ok)
+            throw new Error(yield response.text());
+        const preview = yield response.json();
+        if (requestID !== previewRequestID)
+            return;
+        if (!renderPreviewAttribution(attributionTargetID, preview)) {
+            throw new Error("Impossible d'afficher les crédits de l'aperçu.");
+        }
+        const audio = new Audio(preview.audioUrl);
+        previewAudio = audio;
+        let stopTimer = 0;
+        const stopPreview = () => {
+            window.clearTimeout(stopTimer);
+            audio.pause();
+            audio.removeEventListener('timeupdate', stopAtThreeSeconds);
+            if (previewAudio === audio)
+                previewAudio = null;
+        };
+        const stopAtThreeSeconds = () => {
+            if (audio.currentTime >= 3)
+                stopPreview();
+        };
+        audio.addEventListener('timeupdate', stopAtThreeSeconds);
+        audio.addEventListener('playing', () => {
+            stopTimer = window.setTimeout(stopPreview, 3000);
+        }, { once: true });
+        audio.addEventListener('ended', stopPreview, { once: true });
+        audio.addEventListener('error', () => {
+            if (previewAudio !== audio)
+                return;
+            previewAudio = null;
+            showNotification("Impossible de lire l'aperçu Jamendo.", 'error');
+        }, { once: true });
+        yield audio.play();
+    }
+    catch (error) {
+        if (requestID !== previewRequestID)
+            return;
+        console.error("Erreur lors de la lecture de l'aperçu Jamendo :", error);
+        showNotification(error instanceof Error ? error.message : "Impossible de lire l'aperçu Jamendo.", 'error');
+    }
+});
 function buildMaskedLine(line, count) {
     const tokens = line.split(/(\s+)/);
     const wordIdx = tokens.flatMap((t, i) => (WORD_RE.test(t) ? [i] : []));
@@ -103,12 +270,20 @@ function renderLine(rl) {
     }
 }
 function startSync(opts) {
-    const { audio, lines, box, mode, points } = opts;
+    const { audio, lines, box, mode, points, onPhraseCompleted } = opts;
     const cutIndex = lines.findIndex(l => l.kind === 'masked');
     let cutDone = cutIndex < 0;
     let activeIndex = -2;
+    let lastCompletedLine = -1;
     let raf = 0;
     let panel = null;
+    const completeLinesThrough = (index) => {
+        while (lastCompletedLine < index) {
+            lastCompletedLine++;
+            if (lastCompletedLine >= 0 && mode === 'same-song')
+                onPhraseCompleted === null || onPhraseCompleted === void 0 ? void 0 : onPhraseCompleted();
+        }
+    };
     // Une seule ligne est visible à la fois : celle qui est en cours (.is-active).
     // Le masquage des autres lignes est géré en CSS (voir _game.scss).
     const applyStates = (active) => {
@@ -136,6 +311,8 @@ function startSync(opts) {
         const t = audio.currentTime;
         const active = currentLineIndex();
         if (active !== activeIndex) {
+            if (active > activeIndex)
+                completeLinesThrough(active - 1);
             activeIndex = active;
             applyStates(active);
         }
@@ -153,6 +330,8 @@ function startSync(opts) {
         // met l'affichage à jour même quand l'audio est en pause
         const active = currentLineIndex();
         if (active !== activeIndex) {
+            if (active > activeIndex)
+                completeLinesThrough(active - 1);
             activeIndex = active;
             applyStates(active);
         }
@@ -165,12 +344,13 @@ function startSync(opts) {
     };
     const onEnded = () => {
         cancelAnimationFrame(raf);
-        // fin du morceau : on ré-affiche toute la chanson, défilable
+        completeLinesThrough(activeIndex);
+        // À la fin d'une manche, les paroles masquées sont révélées sauf en "même chanson".
         box.classList.add('is-finished');
         lines.forEach(l => {
             l.el.classList.remove('is-upcoming', 'is-active');
             l.el.classList.add('is-past');
-            if (l.kind === 'locked') {
+            if (mode !== 'same-song' && l.kind === 'locked') {
                 l.el.textContent = l.text;
                 l.el.classList.remove('same-song-hidden-line');
                 l.el.classList.add('revealed');
@@ -202,6 +382,7 @@ function startSync(opts) {
         const submit = panel.querySelector('.answer-submit');
         const sing = panel.querySelector('.answer-sing');
         const feedback = panel.querySelector('.answer-feedback');
+        const stopSpeech = setupSpeechInput(input, sing, feedback, submit);
         input.focus();
         const validate = () => {
             var _a;
@@ -214,9 +395,10 @@ function startSync(opts) {
             });
             feedback.textContent = success ? ` Bravo ! +${points} points` : ` C'était : « ${expected} »`;
             feedback.className = `answer-feedback ${success ? 'is-right' : 'is-wrong'}`;
+            stopSpeech();
             input.disabled = true;
             sing.hidden = true;
-            // hook pour gamelogic.js : envoyer le score au serveur, passer au joueur suivant, etc.
+            // Hook pour le contrôleur Duel : envoyer le score et passer au joueur suivant.
             document.dispatchEvent(new CustomEvent('lyrics:answer', {
                 detail: { success, points: success ? points : 0, expected, given: input.value },
             }));
@@ -224,27 +406,10 @@ function startSync(opts) {
             submit.onclick = () => { panel === null || panel === void 0 ? void 0 : panel.remove(); panel = null; audio.play(); };
         };
         submit.onclick = validate;
-        input.addEventListener('keydown', e => { if (e.key === 'Enter')
-            validate(); });
-        // Mode "chanter" : Web Speech API (Chrome / Edge / Safari, HTTPS requis)
-        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) {
-            sing.hidden = true;
-        }
-        else {
-            sing.onclick = () => {
-                const rec = new SR();
-                rec.lang = 'fr-FR';
-                rec.interimResults = true;
-                rec.onresult = (e) => {
-                    input.value = Array.from(e.results).map((r) => r[0].transcript).join(' ');
-                };
-                rec.onend = () => { sing.classList.remove('is-listening'); if (input.value)
-                    validate(); };
-                sing.classList.add('is-listening');
-                rec.start();
-            };
-        }
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !submit.disabled)
+                validate();
+        });
     }
     return () => {
         cancelAnimationFrame(raf);
@@ -256,7 +421,7 @@ function startSync(opts) {
         panel === null || panel === void 0 ? void 0 : panel.remove();
     };
 }
-window.initLyrics = function (songFileName, points, targetId) {
+window.initLyrics = function (songFileName, points, targetId, onPhraseCompleted) {
     return __awaiter(this, void 0, void 0, function* () {
         var _a;
         try {
@@ -268,7 +433,7 @@ window.initLyrics = function (songFileName, points, targetId) {
             const data = yield response.json();
             const container = document.getElementById(targetId);
             if (!container)
-                return;
+                throw new Error(`Zone d'affichage des paroles introuvable : ${targetId}`);
             container.innerHTML = '';
             const sectionsKeys = Object.keys(data.parole);
             const refrains = sectionsKeys.filter(k => k.toLowerCase().includes('refrain'));
@@ -276,6 +441,7 @@ window.initLyrics = function (songFileName, points, targetId) {
             const firstRefrainKey = refrains[0] || null;
             const secondRefrainKey = refrains[1] || refrains[0] || null;
             const secondCoupletKey = couplets[1] || couplets[0] || null;
+            const firstCoupletKey = couplets[0] || sectionsKeys[0] || null;
             let mode = 'points';
             let wordsToMask = 0;
             let targetSectionKey = null;
@@ -304,8 +470,6 @@ window.initLyrics = function (songFileName, points, targetId) {
                 wordsToMask = 2;
                 targetSectionKey = secondCoupletKey;
             }
-            const sameSongCutLine = getRandomInt(3, 5);
-            let lineCounter = 0;
             const roundLines = [];
             sectionsKeys.forEach(sectionName => {
                 const lines = data.parole[sectionName];
@@ -322,9 +486,8 @@ window.initLyrics = function (songFileName, points, targetId) {
                     p.className = 'lyric-line is-upcoming';
                     const rl = { el: p, start: parseTime(lineObj.time), text: lineObj.text, kind: 'normal' };
                     if (mode === 'same-song') {
-                        if (lineCounter >= sameSongCutLine)
+                        if (sectionName !== firstCoupletKey)
                             rl.kind = 'locked';
-                        lineCounter++;
                     }
                     else if (index === maskIdx) {
                         rl.kind = 'masked';
@@ -339,17 +502,32 @@ window.initLyrics = function (songFileName, points, targetId) {
             roundLines.sort((a, b) => a.start - b.start); // sécurité si le JSON n'est pas ordonné
             const audioPlayer = document.getElementById(`audio-player-${points}`);
             if (!audioPlayer)
-                return;
-            const audioFileName = songFileName.replace('.json', '.mp3')
-                .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            audioPlayer.src = `/api/musiques/${encodeURIComponent(audioFileName)}`;
+                throw new Error(`Lecteur audio introuvable pour le niveau ${points}`);
+            audioPlayer.src = getMusicAudioUrl(songFileName);
             audioPlayer.load();
             const box = (_a = container.closest('.lyrics-container')) !== null && _a !== void 0 ? _a : container;
-            currentRound = startSync({ audio: audioPlayer, lines: roundLines, box, mode, points: pts });
-            audioPlayer.play().catch(error => console.error("Erreur d'autoplay :", error));
+            currentRound = startSync({
+                audio: audioPlayer,
+                lines: roundLines,
+                box,
+                mode,
+                points: pts,
+                onPhraseCompleted,
+            });
+            try {
+                yield audioPlayer.play();
+                return true;
+            }
+            catch (error) {
+                console.error("Erreur d'autoplay :", error);
+                showNotification("Impossible de démarrer la lecture de la chanson.", 'error');
+                return false;
+            }
         }
         catch (error) {
             console.error("Erreur globale lors de l'initialisation du round :", error);
+            showNotification("Impossible de charger les paroles de la chanson.", 'error');
+            return false;
         }
     });
 };
@@ -359,4 +537,3 @@ document.playAudio = function (filename) {
         console.error("Erreur lors de la lecture de l'audio:", error);
     });
 };
-export {};

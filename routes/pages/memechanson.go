@@ -2,6 +2,7 @@ package game
 
 import (
 	"strings"
+	"unicode/utf8"
 )
 
 type MemeChansonData struct {
@@ -23,7 +24,7 @@ func Duelmemechanson(lines []string) string {
 
 	for i, word := range words {
 		if i < wordsToMask {
-			maskedWords[i] = strings.Repeat("█", len(word))
+			maskedWords[i] = strings.Repeat("█", utf8.RuneCountInString(word))
 		} else {
 			maskedWords[i] = word
 		}

@@ -1,3 +1,6 @@
+import { showNotification } from './gamenotification.js';
+import { getMusicAudioUrl } from './music-audio.js';
+
 interface LyricsData {
     titre: string;
     artiste: string;
@@ -21,10 +24,41 @@ interface LyricsJSONWithTime {
     parole: { [key: string]: TimedLine[] };
 }
 
+interface SpeechRecognitionResultLike extends ArrayLike<{ transcript: string }> {
+    isFinal: boolean;
+}
+
+interface SpeechRecognitionResultEvent extends Event {
+    resultIndex: number;
+    results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+    lang: string;
+    interimResults: boolean;
+    onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+    onerror: ((event: { error: string }) => void) | null;
+    onend: (() => void) | null;
+    start(): void;
+    stop(): void;
+}
+
+interface SpeechRecognitionConstructor {
+    new (): SpeechRecognitionLike;
+}
+
 interface Song {
     titre: string;
     artiste: string;
     filename: string;
+}
+
+interface MusicPreview {
+    trackTitle: string;
+    artistName: string;
+    audioUrl: string;
+    trackUrl: string;
+    licenseUrl: string;
 }
 
 async function selectSong(songId: string) {
@@ -62,15 +96,6 @@ async function selectSong(songId: string) {
 
 export {};
 
-declare global {
-    interface Window {
-        initLyrics?: (songFileName: string, points: number | string, targetId: string) => Promise<void>;
-    }
-    interface Document {
-        playAudio: (filename: string) => void;
-    }
-}
-
 function getRandomInt(min: number, max: number): number {
     return Math.floor(Math.random() * (max - min + 1)) + min;
 }
@@ -87,6 +112,187 @@ function normalize(s: string): string {
     return s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 }
+
+function setupSpeechInput(
+    input: HTMLInputElement,
+    button: HTMLButtonElement,
+    feedback: HTMLElement,
+    submit: HTMLButtonElement
+): () => void {
+    const speechWindow = window as Window & {
+        SpeechRecognition?: SpeechRecognitionConstructor;
+        webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const SR = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!SR) {
+        button.hidden = true;
+        return () => {};
+    }
+
+    let recognition: SpeechRecognitionLike | null = null;
+    let finalTranscript = '';
+    let interimTranscript = '';
+    let discardTranscript = false;
+
+    button.onclick = () => {
+        if (input.disabled) return;
+        if (recognition) {
+            recognition.stop();
+            return;
+        }
+
+        const rec = new SR();
+        recognition = rec;
+        finalTranscript = '';
+        interimTranscript = '';
+        discardTranscript = false;
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        rec.lang = 'fr-FR';
+        rec.interimResults = true;
+        rec.onresult = event => {
+            interimTranscript = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const result = event.results[i];
+                const transcript = result[0].transcript.trim();
+                if (result.isFinal) finalTranscript = `${finalTranscript} ${transcript}`.trim();
+                else interimTranscript = `${interimTranscript} ${transcript}`.trim();
+            }
+            input.value = `${finalTranscript} ${interimTranscript}`.trim();
+            feedback.textContent = input.value
+                ? `Reconnaissance en cours : « ${input.value} »`
+                : 'Écoute en cours…';
+            feedback.className = 'answer-feedback';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        rec.onerror = event => {
+            feedback.textContent = `Erreur de reconnaissance vocale : ${event.error}`;
+            feedback.className = 'answer-feedback is-wrong';
+        };
+        rec.onend = () => {
+            recognition = null;
+            button.classList.remove('is-listening');
+            button.textContent = '🎤 Chanter';
+            submit.disabled = false;
+            if (discardTranscript || input.disabled) {
+                input.value = '';
+                discardTranscript = false;
+                return;
+            }
+            input.value = `${finalTranscript} ${interimTranscript}`.trim();
+            if (input.value) {
+                feedback.textContent = `Reconnu : « ${input.value} » — vérifiez puis validez.`;
+                feedback.className = 'answer-feedback';
+                input.focus();
+            } else if (!feedback.textContent.startsWith('Erreur de reconnaissance')) {
+                feedback.textContent = "Aucun mot reconnu. Réessayez ou saisissez la réponse.";
+                feedback.className = 'answer-feedback is-wrong';
+            }
+        };
+
+        button.textContent = 'Arrêter';
+        button.classList.add('is-listening');
+        submit.disabled = true;
+        feedback.textContent = 'Écoute en cours…';
+        feedback.className = 'answer-feedback';
+        try {
+            rec.start();
+        } catch (error) {
+            recognition = null;
+            button.classList.remove('is-listening');
+            button.textContent = '🎤 Chanter';
+            submit.disabled = false;
+            feedback.textContent = "Impossible de démarrer la reconnaissance vocale.";
+            feedback.className = 'answer-feedback is-wrong';
+            console.error("Erreur lors du démarrage de la reconnaissance vocale :", error);
+        }
+    };
+
+    return () => {
+        discardTranscript = true;
+        recognition?.stop();
+    };
+}
+
+window.setupSpeechInput = setupSpeechInput;
+
+let previewAudio: HTMLAudioElement | null = null;
+let previewRequestID = 0;
+
+function createAttributionLink(url: string, label: string): HTMLAnchorElement {
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = label;
+    link.addEventListener('click', event => event.stopPropagation());
+    return link;
+}
+
+function renderPreviewAttribution(targetID: string, preview: MusicPreview): boolean {
+    const attribution = document.getElementById(targetID);
+    if (!attribution) return false;
+
+    attribution.replaceChildren(
+        document.createTextNode('Extrait Jamendo : '),
+        createAttributionLink(preview.trackUrl, `${preview.trackTitle} — ${preview.artistName}`),
+        document.createTextNode(' · Licence : '),
+        createAttributionLink(preview.licenseUrl, 'Creative Commons')
+    );
+    attribution.hidden = false;
+    return true;
+}
+
+window.previewSong = async (title: string, artist: string, attributionTargetID: string) => {
+    if (!title.trim() || !artist.trim()) {
+        showNotification("Titre ou artiste manquant pour cet aperçu.", 'error');
+        return;
+    }
+
+    const requestID = ++previewRequestID;
+    previewAudio?.pause();
+    previewAudio = null;
+
+    const params = new URLSearchParams({ title, artist });
+    try {
+        const response = await fetch(`/api/music/preview?${params}`);
+        if (!response.ok) throw new Error(await response.text());
+        const preview = await response.json() as MusicPreview;
+        if (requestID !== previewRequestID) return;
+        if (!renderPreviewAttribution(attributionTargetID, preview)) {
+            throw new Error("Impossible d'afficher les crédits de l'aperçu.");
+        }
+
+        const audio = new Audio(preview.audioUrl);
+        previewAudio = audio;
+        let stopTimer = 0;
+        const stopPreview = () => {
+            window.clearTimeout(stopTimer);
+            audio.pause();
+            audio.removeEventListener('timeupdate', stopAtThreeSeconds);
+            if (previewAudio === audio) previewAudio = null;
+        };
+        const stopAtThreeSeconds = () => {
+            if (audio.currentTime >= 3) stopPreview();
+        };
+
+        audio.addEventListener('timeupdate', stopAtThreeSeconds);
+        audio.addEventListener('playing', () => {
+            stopTimer = window.setTimeout(stopPreview, 3000);
+        }, { once: true });
+        audio.addEventListener('ended', stopPreview, { once: true });
+        audio.addEventListener('error', () => {
+            if (previewAudio !== audio) return;
+            previewAudio = null;
+            showNotification("Impossible de lire l'aperçu Jamendo.", 'error');
+        }, { once: true });
+        await audio.play();
+    } catch (error) {
+        if (requestID !== previewRequestID) return;
+        console.error("Erreur lors de la lecture de l'aperçu Jamendo :", error);
+        showNotification(error instanceof Error ? error.message : "Impossible de lire l'aperçu Jamendo.", 'error');
+    }
+};
 
 interface MaskedLine {
     parts: { text: string; blank: boolean }[];
@@ -163,13 +369,22 @@ function startSync(opts: {
     box: HTMLElement;
     mode: 'points' | 'same-song';
     points: number;
+    onPhraseCompleted?: () => void;
 }): () => void {
-    const { audio, lines, box, mode, points } = opts;
+    const { audio, lines, box, mode, points, onPhraseCompleted } = opts;
     const cutIndex = lines.findIndex(l => l.kind === 'masked');
     let cutDone = cutIndex < 0;
     let activeIndex = -2;
+    let lastCompletedLine = -1;
     let raf = 0;
     let panel: HTMLElement | null = null;
+
+    const completeLinesThrough = (index: number) => {
+        while (lastCompletedLine < index) {
+            lastCompletedLine++;
+            if (lastCompletedLine >= 0 && mode === 'same-song') onPhraseCompleted?.();
+        }
+    };
 
     // Une seule ligne est visible à la fois : celle qui est en cours (.is-active).
     // Le masquage des autres lignes est géré en CSS (voir _game.scss).
@@ -198,6 +413,7 @@ function startSync(opts: {
         const t = audio.currentTime;
         const active = currentLineIndex();
         if (active !== activeIndex) {
+            if (active > activeIndex) completeLinesThrough(active - 1);
             activeIndex = active;
             applyStates(active);
         }
@@ -215,7 +431,11 @@ function startSync(opts: {
     const onSeeked = () => {
         // met l'affichage à jour même quand l'audio est en pause
         const active = currentLineIndex();
-        if (active !== activeIndex) { activeIndex = active; applyStates(active); }
+        if (active !== activeIndex) {
+            if (active > activeIndex) completeLinesThrough(active - 1);
+            activeIndex = active;
+            applyStates(active);
+        }
     };
     const onSeeking = () => {
         // anti-triche : impossible de sauter au-delà du point de coupure
@@ -225,12 +445,13 @@ function startSync(opts: {
     };
     const onEnded = () => {
         cancelAnimationFrame(raf);
-        // fin du morceau : on ré-affiche toute la chanson, défilable
+        completeLinesThrough(activeIndex);
+        // À la fin d'une manche, les paroles masquées sont révélées sauf en "même chanson".
         box.classList.add('is-finished');
         lines.forEach(l => {
             l.el.classList.remove('is-upcoming', 'is-active');
             l.el.classList.add('is-past');
-            if (l.kind === 'locked') {
+            if (mode !== 'same-song' && l.kind === 'locked') {
                 l.el.textContent = l.text;
                 l.el.classList.remove('same-song-hidden-line');
                 l.el.classList.add('revealed');
@@ -265,6 +486,7 @@ function startSync(opts: {
         const submit = panel.querySelector<HTMLButtonElement>('.answer-submit')!;
         const sing = panel.querySelector<HTMLButtonElement>('.answer-sing')!;
         const feedback = panel.querySelector<HTMLElement>('.answer-feedback')!;
+        const stopSpeech = setupSpeechInput(input, sing, feedback, submit);
         input.focus();
 
         const validate = () => {
@@ -278,10 +500,11 @@ function startSync(opts: {
             });
             feedback.textContent = success ? ` Bravo ! +${points} points` : ` C'était : « ${expected} »`;
             feedback.className = `answer-feedback ${success ? 'is-right' : 'is-wrong'}`;
+            stopSpeech();
             input.disabled = true;
             sing.hidden = true;
 
-            // hook pour gamelogic.js : envoyer le score au serveur, passer au joueur suivant, etc.
+            // Hook pour le contrôleur Duel : envoyer le score et passer au joueur suivant.
             document.dispatchEvent(new CustomEvent('lyrics:answer', {
                 detail: { success, points: success ? points : 0, expected, given: input.value },
             }));
@@ -291,25 +514,10 @@ function startSync(opts: {
         };
 
         submit.onclick = validate;
-        input.addEventListener('keydown', e => { if (e.key === 'Enter') validate(); });
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !submit.disabled) validate();
+        });
 
-        // Mode "chanter" : Web Speech API (Chrome / Edge / Safari, HTTPS requis)
-        const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-        if (!SR) {
-            sing.hidden = true;
-        } else {
-            sing.onclick = () => {
-                const rec = new SR();
-                rec.lang = 'fr-FR';
-                rec.interimResults = true;
-                rec.onresult = (e: any) => {
-                    input.value = Array.from(e.results).map((r: any) => r[0].transcript).join(' ');
-                };
-                rec.onend = () => { sing.classList.remove('is-listening'); if (input.value) validate(); };
-                sing.classList.add('is-listening');
-                rec.start();
-            };
-        }
     }
 
     return () => {
@@ -323,7 +531,12 @@ function startSync(opts: {
     };
 }
 
-window.initLyrics = async function (songFileName: string, points: number | string, targetId: string) {
+window.initLyrics = async function (
+    songFileName: string,
+    points: number | string,
+    targetId: string,
+    onPhraseCompleted?: () => void
+): Promise<boolean> {
     try {
         currentRound?.(); // nettoie le round précédent (rAF + listeners)
         currentRound = null;
@@ -333,7 +546,7 @@ window.initLyrics = async function (songFileName: string, points: number | strin
         const data: LyricsJSONWithTime = await response.json();
 
         const container = document.getElementById(targetId);
-        if (!container) return;
+        if (!container) throw new Error(`Zone d'affichage des paroles introuvable : ${targetId}`);
         container.innerHTML = '';
 
         const sectionsKeys = Object.keys(data.parole);
@@ -342,6 +555,7 @@ window.initLyrics = async function (songFileName: string, points: number | strin
         const firstRefrainKey = refrains[0] || null;
         const secondRefrainKey = refrains[1] || refrains[0] || null;
         const secondCoupletKey = couplets[1] || couplets[0] || null;
+        const firstCoupletKey = couplets[0] || sectionsKeys[0] || null;
 
         let mode: 'points' | 'same-song' = 'points';
         let wordsToMask = 0;
@@ -358,8 +572,6 @@ window.initLyrics = async function (songFileName: string, points: number | strin
         else if (pts === 20) { wordsToMask = 3; targetSectionKey = secondCoupletKey; }
         else if (pts === 10) { wordsToMask = 2; targetSectionKey = secondCoupletKey; }
 
-        const sameSongCutLine = getRandomInt(3, 5);
-        let lineCounter = 0;
         const roundLines: RoundLine[] = [];
 
         sectionsKeys.forEach(sectionName => {
@@ -381,8 +593,7 @@ window.initLyrics = async function (songFileName: string, points: number | strin
 
                 const rl: RoundLine = { el: p, start: parseTime(lineObj.time), text: lineObj.text, kind: 'normal' };
                 if (mode === 'same-song') {
-                    if (lineCounter >= sameSongCutLine) rl.kind = 'locked';
-                    lineCounter++;
+                    if (sectionName !== firstCoupletKey) rl.kind = 'locked';
                 } else if (index === maskIdx) {
                     rl.kind = 'masked';
                     rl.masked = buildMaskedLine(lineObj.text, wordsToMask);
@@ -397,19 +608,33 @@ window.initLyrics = async function (songFileName: string, points: number | strin
         roundLines.sort((a, b) => a.start - b.start); // sécurité si le JSON n'est pas ordonné
 
         const audioPlayer = document.getElementById(`audio-player-${points}`) as HTMLAudioElement | null;
-        if (!audioPlayer) return;
+        if (!audioPlayer) throw new Error(`Lecteur audio introuvable pour le niveau ${points}`);
 
-        const audioFileName = songFileName.replace('.json', '.mp3')
-            .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        audioPlayer.src = `/api/musiques/${encodeURIComponent(audioFileName)}`;
+        audioPlayer.src = getMusicAudioUrl(songFileName);
         audioPlayer.load();
 
         const box = (container.closest('.lyrics-container') as HTMLElement) ?? container;
-        currentRound = startSync({ audio: audioPlayer, lines: roundLines, box, mode, points: pts });
+        currentRound = startSync({
+            audio: audioPlayer,
+            lines: roundLines,
+            box,
+            mode,
+            points: pts,
+            onPhraseCompleted,
+        });
 
-        audioPlayer.play().catch(error => console.error("Erreur d'autoplay :", error));
+        try {
+            await audioPlayer.play();
+            return true;
+        } catch (error) {
+            console.error("Erreur d'autoplay :", error);
+            showNotification("Impossible de démarrer la lecture de la chanson.", 'error');
+            return false;
+        }
     } catch (error) {
         console.error("Erreur globale lors de l'initialisation du round :", error);
+        showNotification("Impossible de charger les paroles de la chanson.", 'error');
+        return false;
     }
 };
 
